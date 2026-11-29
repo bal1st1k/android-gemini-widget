@@ -23,31 +23,65 @@ interface HttpTransport {
 }
 
 /**
- * Zero-dependency [HttpTransport] backed by [HttpURLConnection].
+ * Minimal HTTP GET abstraction for read-only REST clients such as Open-Meteo.
+ */
+interface HttpGetTransport {
+    fun get(
+        url: String,
+        headers: Map<String, String> = emptyMap()
+    ): HttpResponse
+}
+
+/**
+ * Zero-dependency [HttpTransport] and [HttpGetTransport] backed by [HttpURLConnection].
  */
 class UrlConnectionHttpTransport(
     private val connectTimeoutMs: Int = 15_000,
     private val readTimeoutMs: Int = 30_000
-) : HttpTransport {
+) : HttpTransport, HttpGetTransport {
 
     override fun postJson(
         url: String,
         headers: Map<String, String>,
         body: String
+    ): HttpResponse = execute(
+        url = url,
+        method = "POST",
+        headers = headers,
+        requestBody = body
+    )
+
+    override fun get(
+        url: String,
+        headers: Map<String, String>
+    ): HttpResponse = execute(
+        url = url,
+        method = "GET",
+        headers = headers,
+        requestBody = null
+    )
+
+    private fun execute(
+        url: String,
+        method: String,
+        headers: Map<String, String>,
+        requestBody: String?
     ): HttpResponse {
         val connection = (URL(url).openConnection() as HttpURLConnection)
         return try {
-            connection.requestMethod = "POST"
+            connection.requestMethod = method
             connection.connectTimeout = connectTimeoutMs
             connection.readTimeout = readTimeoutMs
-            connection.doOutput = true
             for ((key, value) in headers) {
                 connection.setRequestProperty(key, value)
             }
 
-            connection.outputStream.use { output ->
-                output.write(body.toByteArray(Charsets.UTF_8))
-                output.flush()
+            if (requestBody != null) {
+                connection.doOutput = true
+                connection.outputStream.use { output ->
+                    output.write(requestBody.toByteArray(Charsets.UTF_8))
+                    output.flush()
+                }
             }
 
             val status = connection.responseCode

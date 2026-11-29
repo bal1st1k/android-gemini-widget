@@ -1,0 +1,124 @@
+package com.bal1st1k.geminiwidget.calendar
+
+import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
+import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+class CalendarToolsTest {
+
+    private class FakeCalendarClient(
+        private val permissionDenied: Boolean = false
+    ) : CalendarClient {
+        var lastCreateArgs: CreateArgs? = null
+        var eventsToReturn: List<CalendarEventItem> = emptyList()
+
+        data class CreateArgs(
+            val title: String,
+            val startIso: String,
+            val endIso: String?,
+            val description: String?,
+            val allDay: Boolean,
+            val reminderMinutes: Int
+        )
+
+        override fun createEvent(
+            title: String,
+            startIso: String,
+            endIso: String?,
+            description: String?,
+            allDay: Boolean,
+            reminderMinutes: Int
+        ): CreatedCalendarEvent {
+            if (permissionDenied) {
+                throw CalendarPermissionException("WRITE_CALENDAR permission is not granted.")
+            }
+            lastCreateArgs = CreateArgs(title, startIso, endIso, description, allDay, reminderMinutes)
+            return CreatedCalendarEvent(
+                eventId = 42L,
+                calendarId = 1L,
+                calendarName = "Primary",
+                title = title,
+                startIso = startIso,
+                endIso = endIso ?: startIso,
+                allDay = allDay,
+                reminderMinutes = reminderMinutes
+            )
+        }
+
+        override fun getEvents(startDateIso: String?, days: Int): List<CalendarEventItem> {
+            if (permissionDenied) {
+                throw CalendarPermissionException("READ_CALENDAR permission is not granted.")
+            }
+            return eventsToReturn
+        }
+    }
+
+    @Test
+    fun resolveEventTimeRange_allDayUsesUtcMidnightAndExclusiveNextDay() {
+        val range = AndroidCalendarClient.resolveEventTimeRange(
+            startIso = "2026-11-30",
+            endIso = null,
+            allDay = true,
+            defaultZone = ZoneId.of("Europe/Kyiv")
+        )
+
+        assertEquals("UTC", range.timezoneId)
+        assertEquals(Instant.parse("2026-11-30T00:00:00Z").toEpochMilli(), range.startMillis)
+        assertEquals(Instant.parse("2026-12-01T00:00:00Z").toEpochMilli(), range.endMillis)
+        assertEquals("2026-11-30", range.startIsoFormatted)
+        assertEquals("2026-12-01", range.endIsoFormatted)
+    }
+
+    @Test
+    fun resolveEventTimeRange_timedEventDefaultsToOneHourDuration() {
+        val range = AndroidCalendarClient.resolveEventTimeRange(
+            startIso = "2026-11-30T15:00:00+02:00",
+            endIso = null,
+            allDay = false,
+            defaultZone = ZoneId.of("Europe/Kyiv")
+        )
+
+        assertEquals(Instant.parse("2026-11-30T13:00:00Z").toEpochMilli(), range.startMillis)
+        assertEquals(Instant.parse("2026-11-30T14:00:00Z").toEpochMilli(), range.endMillis)
+    }
+
+    @Test
+    fun createCalendarEventTool_createsEventAndDefaultsReminderTo15Minutes() {
+        val client = FakeCalendarClient()
+        val tool = CreateCalendarEventTool(client)
+
+        val result = tool.execute(
+            JSONObject()
+                .put("title", "Dentist")
+                .put("start_iso", "2026-11-30T10:00:00+02:00")
+        )
+
+        assertTrue(result.ok)
+        assertEquals(42L, result.payload.getLong("event_id"))
+        assertEquals(15, client.lastCreateArgs?.reminderMinutes)
+        assertFalse(client.lastCreateArgs?.allDay ?: true)
+    }
+
+    @Test
+    fun calendarTools_reportClearPermissionErrorWhenDenied() {
+        val client = FakeCalendarClient(permissionDenied = true)
+
+        val createResult = CreateCalendarEventTool(client).execute(
+            JSONObject().put("title", "Sync").put("start_iso", "2026-11-30")
+        )
+        assertFalse(createResult.ok)
+        assertTrue(createResult.payload.getBoolean("permission_required"))
+        assertTrue(createResult.payload.getString("error").contains("WRITE_CALENDAR"))
+
+        val getResult = GetCalendarEventsTool(client).execute(JSONObject())
+        assertFalse(getResult.ok)
+        assertTrue(getResult.payload.getBoolean("permission_required"))
+        assertTrue(getResult.payload.getString("error").contains("READ_CALENDAR"))
+    }
+}
