@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gemini Widget</string>
+    <string name="btn_notes">Notes</string>
+    <string name="btn_settings">Settings</string>
+    <string name="btn_mic">Mic</string>
+    <string name="btn_send">→</string>
+    <string name="hint_command">Command: wake laptop or save a note…</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_thinking">Thinking…</string>
+    <string name="status_no_key">No API key</string>
+    <string name="voice_stage_two">Voice input is planned for Stage 2. Type a command for now.</string>
+    <string name="welcome_text">Minimalist Gemini assistant.\nTools: wake laptop (WoL) and save notes.</string>
+    <string name="missing_key_hint">Open Settings to save your Gemini API key (stored in Android Keystore).</string>
+    <string name="widget_prompt">Gemini Widget — type a command…</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="label_api_key">Gemini API key</string>
+    <string name="hint_api_key">Paste a new key (leave blank to keep current)</string>
+    <string name="key_status_present">Status: key stored in Android Keystore</string>
+    <string name="key_status_missing">Status: no API key saved</string>
+    <string name="btn_clear_key">Clear key</string>
+    <string name="label_model">Gemini model</string>
+    <string name="label_mac">Laptop MAC address</string>
+    <string name="label_broadcast">Broadcast IP</string>
+    <string name="label_port">WoL UDP port</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_back">Back</string>
+</resources>

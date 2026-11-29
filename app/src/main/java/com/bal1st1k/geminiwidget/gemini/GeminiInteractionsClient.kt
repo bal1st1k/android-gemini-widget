@@ -1,0 +1,213 @@
+package com.bal1st1k.geminiwidget.gemini
+
+import com.bal1st1k.geminiwidget.tools.ToolRegistry
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+data class ToolCallLog(
+    val name: String,
+    val ok: Boolean,
+    val summary: String
+)
+
+data class AssistantTurnResult(
+    val replyText: String,
+    val toolCalls: List<ToolCallLog>,
+    val interactionId: String?
+)
+
+class GeminiApiException(
+    val statusCode: Int,
+    message: String
+) : Exception(message)
+
+/**
+ * Minimal REST client for the Gemini Interactions API with multi-turn function calling.
+ */
+class GeminiInteractionsClient(
+    private val transport: HttpTransport = UrlConnectionHttpTransport(),
+    private val endpoint: String = DEFAULT_ENDPOINT
+) {
+
+    fun sendCommand(
+        apiKey: String,
+        model: String,
+        userText: String,
+        systemInstruction: String,
+        toolRegistry: ToolRegistry,
+        maxToolRounds: Int = 3
+    ): AssistantTurnResult {
+        require(apiKey.isNotBlank()) { "Gemini API key is not set" }
+        require(userText.isNotBlank()) { "Empty command" }
+
+        val headers = mapOf(
+            "x-goog-api-key" to apiKey.trim(),
+            "Content-Type" to "application/json"
+        )
+        val toolsJson = toolRegistry.toToolsJsonArray()
+        val toolCallLogs = mutableListOf<ToolCallLog>()
+
+        var responseJson = postInteraction(
+            headers = headers,
+            payload = JSONObject().apply {
+                put("model", model)
+                put("system_instruction", systemInstruction)
+                put("input", userText.trim())
+                put("tools", toolsJson)
+            }
+        )
+
+        var interactionId = responseJson.optString("id", "").ifBlank { null }
+
+        for (round in 0 until maxToolRounds) {
+            val steps = responseJson.optJSONArray("steps") ?: JSONArray()
+            val functionCalls = extractFunctionCalls(steps)
+            if (functionCalls.isEmpty()) {
+                val reply = extractModelOutputText(steps)
+                    .ifBlank { "Done." }
+                return AssistantTurnResult(
+                    replyText = reply,
+                    toolCalls = toolCallLogs,
+                    interactionId = interactionId
+                )
+            }
+
+            val resultSteps = JSONArray()
+            for (call in functionCalls) {
+                val execResult = toolRegistry.execute(call.name, call.arguments)
+                toolCallLogs.add(
+                    ToolCallLog(
+                        name = call.name,
+                        ok = execResult.ok,
+                        summary = execResult.displaySummary
+                    )
+                )
+                resultSteps.put(
+                    JSONObject().apply {
+                        put("type", "function_result")
+                        put("name", call.name)
+                        put("call_id", call.id)
+                        put("is_error", !execResult.ok)
+                        put(
+                            "result",
+                            JSONArray().put(
+                                JSONObject().apply {
+                                    put("type", "text")
+                                    put("text", execResult.payload.toString())
+                                }
+                            )
+                        )
+                    }
+                )
+            }
+
+            val followUpPayload = JSONObject().apply {
+                put("model", model)
+                put("system_instruction", systemInstruction)
+                put("tools", toolsJson)
+                if (interactionId != null) {
+                    put("previous_interaction_id", interactionId)
+                }
+                put("input", resultSteps)
+            }
+
+            responseJson = postInteraction(headers = headers, payload = followUpPayload)
+            interactionId = responseJson.optString("id", "").ifBlank { interactionId }
+        }
+
+        val finalSteps = responseJson.optJSONArray("steps") ?: JSONArray()
+        val finalReply = extractModelOutputText(finalSteps)
+            .ifBlank { "Exceeded max tool-calling rounds." }
+        return AssistantTurnResult(
+            replyText = finalReply,
+            toolCalls = toolCallLogs,
+            interactionId = interactionId
+        )
+    }
+
+    private fun postInteraction(
+        headers: Map<String, String>,
+        payload: JSONObject
+    ): JSONObject {
+        val response = transport.postJson(
+            url = endpoint,
+            headers = headers,
+            body = payload.toString()
+        )
+        if (response.statusCode !in 200..299) {
+            throw GeminiApiException(
+                statusCode = response.statusCode,
+                message = parseErrorMessage(response.statusCode, response.body)
+            )
+        }
+        return try {
+            JSONObject(response.body)
+        } catch (e: JSONException) {
+            throw GeminiApiException(
+                statusCode = response.statusCode,
+                message = "Invalid JSON from Gemini API: ${e.message}"
+            )
+        }
+    }
+
+    private fun extractFunctionCalls(steps: JSONArray): List<ParsedFunctionCall> {
+        val calls = mutableListOf<ParsedFunctionCall>()
+        for (i in 0 until steps.length()) {
+            val step = steps.optJSONObject(i) ?: continue
+            if (step.optString("type") == "function_call") {
+                val id = step.optString("id", "")
+                val name = step.optString("name", "")
+                val arguments = step.optJSONObject("arguments") ?: JSONObject()
+                if (id.isNotBlank() && name.isNotBlank()) {
+                    calls.add(ParsedFunctionCall(id = id, name = name, arguments = arguments))
+                }
+            }
+        }
+        return calls
+    }
+
+    private fun extractModelOutputText(steps: JSONArray): String {
+        val builder = StringBuilder()
+        for (i in 0 until steps.length()) {
+            val step = steps.optJSONObject(i) ?: continue
+            if (step.optString("type") != "model_output") continue
+            val content = step.optJSONArray("content") ?: continue
+            for (j in 0 until content.length()) {
+                val item = content.optJSONObject(j) ?: continue
+                if (item.optString("type") == "text") {
+                    val text = item.optString("text", "")
+                    if (text.isNotEmpty()) {
+                        if (builder.isNotEmpty()) builder.append('\n')
+                        builder.append(text)
+                    }
+                }
+            }
+        }
+        return builder.toString().trim()
+    }
+
+    private fun parseErrorMessage(statusCode: Int, body: String): String {
+        if (body.isBlank()) return "HTTP $statusCode"
+        return try {
+            val json = JSONObject(body)
+            val errObj = json.optJSONObject("error")
+            val msg = errObj?.optString("message", "").orEmpty().ifBlank {
+                json.optString("message", "")
+            }
+            if (msg.isNotBlank()) "HTTP $statusCode: $msg" else "HTTP $statusCode: ${body.take(240)}"
+        } catch (_: JSONException) {
+            "HTTP $statusCode: ${body.take(240)}"
+        }
+    }
+
+    private data class ParsedFunctionCall(
+        val id: String,
+        val name: String,
+        val arguments: JSONObject
+    )
+
+    companion object {
+        const val DEFAULT_ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions"
+    }
+}
