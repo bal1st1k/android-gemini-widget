@@ -1,12 +1,17 @@
 package com.bal1st1k.geminiwidget.ui
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -17,8 +22,11 @@ import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.config.ThemeConfig
 import com.bal1st1k.geminiwidget.network.WakeOnLan
+import com.bal1st1k.geminiwidget.notifications.ReminderScheduler
+import com.bal1st1k.geminiwidget.schedule.JsonScheduleRepository
 import com.bal1st1k.geminiwidget.security.SecureKeyStore
 import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
+import java.io.File
 
 /**
  * Settings form with pinned header Save button, auto-applied live Appearance customization,
@@ -51,6 +59,12 @@ class SettingsActivity : Activity() {
 
     private lateinit var previewBg: LinearLayout
     private lateinit var draftTheme: ThemeConfig
+
+    private lateinit var notificationsStatusView: TextView
+    private lateinit var allowAlarmsButton: Button
+    private lateinit var scheduleRemindersCheck: CheckBox
+    private lateinit var scheduleMinutesInput: EditText
+    private lateinit var scheduleRepository: JsonScheduleRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +101,13 @@ class SettingsActivity : Activity() {
         widgetAlphaLabel = findViewById(R.id.txt_widget_alpha_label)
         widgetAlphaSeek = findViewById(R.id.seek_widget_alpha)
         previewBg = findViewById(R.id.layout_preview_bg)
+
+        scheduleRepository = JsonScheduleRepository(File(applicationContext.filesDir, "schedule.json"))
+        notificationsStatusView = findViewById(R.id.txt_notifications_status)
+        allowAlarmsButton = findViewById(R.id.btn_allow_alarms)
+        scheduleRemindersCheck = findViewById(R.id.check_schedule_reminders)
+        scheduleMinutesInput = findViewById(R.id.edit_schedule_minutes)
+        allowAlarmsButton.setOnClickListener { openNotificationOrAlarmSettings() }
 
         findViewById<Button>(R.id.btn_back).setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_clear_key).setOnClickListener {
@@ -157,6 +178,11 @@ class SettingsActivity : Activity() {
         loadValues()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshNotificationsStatus()
+    }
+
     private fun persistAppearanceLive() {
         appConfig.themeConfig = draftTheme
         AssistantWidgetProvider.updateAllWidgets(this)
@@ -169,8 +195,45 @@ class SettingsActivity : Activity() {
         broadcastInput.setText(appConfig.wolBroadcastIp)
         portInput.setText(appConfig.wolPort.toString())
         defaultCityInput.setText(appConfig.defaultCity)
+        val scheduleConfig = scheduleRepository.loadConfig()
+        scheduleRemindersCheck.isChecked = scheduleConfig.enabled
+        scheduleMinutesInput.setText(scheduleConfig.remindMinutesBefore.toString())
+        refreshNotificationsStatus()
         draftTheme = appConfig.themeConfig
         refreshAppearanceUi()
+    }
+
+    private fun refreshNotificationsStatus() {
+        val notifOk = ReminderScheduler.canPostNotifications(this)
+        val exactOk = ReminderScheduler.canScheduleExact(this)
+        val notifLabel = if (notifOk) "Granted" else "Missing"
+        val exactLabel = if (exactOk) "Allowed" else "Inexact fallback"
+        notificationsStatusView.text = "Notifications: $notifLabel · Exact alarms: $exactLabel"
+    }
+
+    private fun openNotificationOrAlarmSettings() {
+        val intent = when {
+            !ReminderScheduler.canPostNotifications(this) -> {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !ReminderScheduler.canScheduleExact(this) -> {
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+            }
+            else -> {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            }
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to open system settings", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun refreshAppearanceUi() {
@@ -460,6 +523,17 @@ class SettingsActivity : Activity() {
         appConfig.wolPort = port
         appConfig.defaultCity = defaultCityInput.text.toString()
         appConfig.themeConfig = draftTheme
+
+        val scheduleConfig = scheduleRepository.loadConfig()
+        val minutes = scheduleMinutesInput.text.toString().trim().toIntOrNull()?.coerceIn(0, 180)
+            ?: scheduleConfig.remindMinutesBefore
+        scheduleRepository.saveConfig(
+            scheduleConfig.copy(
+                enabled = scheduleRemindersCheck.isChecked,
+                remindMinutesBefore = minutes
+            )
+        )
+        ReminderScheduler.create(this).rescheduleAll()
 
         AssistantWidgetProvider.updateAllWidgets(this)
 

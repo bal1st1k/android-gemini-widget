@@ -36,6 +36,14 @@ class LocalNoteRepository(
         readAllLocked()
     }
 
+    override fun delete(id: String): Boolean = synchronized(lock) {
+        val notes = readAllLocked()
+        val remaining = notes.filterNot { it.id == id }
+        if (remaining.size == notes.size) return false
+        writeAllLocked(remaining)
+        true
+    }
+
     private fun readAllLocked(): List<SavedNote> {
         if (!storageFile.exists()) return emptyList()
         val raw = storageFile.readText(Charsets.UTF_8).trim()

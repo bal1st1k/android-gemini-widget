@@ -40,6 +40,10 @@
     <string name="label_port">WoL UDP port</string>
     <string name="label_default_city">Default weather city</string>
     <string name="hint_default_city">e.g. Kyiv</string>
+    <string name="section_notifications_schedule">Notifications &amp; Schedule</string>
+    <string name="btn_allow_alarms">Enable / Allow Alarms</string>
+    <string name="label_schedule_reminders">Class schedule reminders</string>
+    <string name="label_remind_minutes">Lead minutes</string>
     <string name="btn_save">Save</string>
     <string name="btn_back">Back</string>
 </resources>

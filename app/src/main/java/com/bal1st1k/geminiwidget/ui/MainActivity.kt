@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
@@ -142,7 +143,7 @@ class MainActivity : Activity() {
         outputView.text = getString(R.string.welcome_text)
         applyCurrentTheme(force = true)
         handleLaunchIntent(intent)
-        requestCalendarPermissionsIfNeeded()
+        requestStartupPermissionsIfNeeded()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1147,6 +1148,19 @@ class MainActivity : Activity() {
             bottomMargin = ThemeApplier.dpToPx(this@MainActivity, bottomDp)
         }
 
+    private fun requestStartupPermissionsIfNeeded() {
+        val needed = CALENDAR_PERMISSIONS.toMutableList()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = needed.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), REQUEST_STARTUP_PERMISSIONS)
+        }
+    }
+
     private fun requestCalendarPermissionsIfNeeded() {
         val missing = CALENDAR_PERMISSIONS.filter {
             checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
@@ -1161,6 +1175,7 @@ class MainActivity : Activity() {
         const val EXTRA_OPEN_NOTES = "com.bal1st1k.geminiwidget.EXTRA_OPEN_NOTES"
         const val EXTRA_MIC_ACTION = "com.bal1st1k.geminiwidget.EXTRA_MIC_ACTION"
         private const val REQUEST_CALENDAR_PERMISSIONS = 1001
+        private const val REQUEST_STARTUP_PERMISSIONS = 1002
         private val CALENDAR_PERMISSIONS = arrayOf(
             Manifest.permission.READ_CALENDAR,
             Manifest.permission.WRITE_CALENDAR

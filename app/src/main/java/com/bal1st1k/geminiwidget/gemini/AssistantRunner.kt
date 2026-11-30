@@ -9,11 +9,19 @@ import com.bal1st1k.geminiwidget.calendar.AndroidCalendarClient
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.notes.LocalNoteRepository
 import com.bal1st1k.geminiwidget.notes.NoteRepository
+import com.bal1st1k.geminiwidget.notifications.ReminderScheduler
+import com.bal1st1k.geminiwidget.schedule.JsonScheduleRepository
 import com.bal1st1k.geminiwidget.security.SecureKeyStore
 import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
+import com.bal1st1k.geminiwidget.tools.DeleteNoteTool
 import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
+import com.bal1st1k.geminiwidget.tools.GetClassScheduleTool
+import com.bal1st1k.geminiwidget.tools.GetNotesTool
 import com.bal1st1k.geminiwidget.tools.GetWeatherTool
+import com.bal1st1k.geminiwidget.tools.SaveClassScheduleTool
 import com.bal1st1k.geminiwidget.tools.SaveNoteTool
+import com.bal1st1k.geminiwidget.tools.ScheduleNotificationTool
+import com.bal1st1k.geminiwidget.tools.ToggleScheduleRemindersTool
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
 import com.bal1st1k.geminiwidget.tools.WakeLaptopTool
 import com.bal1st1k.geminiwidget.weather.OpenMeteoClient
@@ -133,6 +141,8 @@ class AssistantRunner internal constructor(
             val appConfig = AppConfig(appContext)
             val secureKeyStore = SecureKeyStore(appContext)
             val noteRepository = LocalNoteRepository(File(appContext.filesDir, "notes.json"))
+            val scheduleRepository = JsonScheduleRepository(File(appContext.filesDir, "schedule.json"))
+            val reminderScheduler = ReminderScheduler(appContext, scheduleRepository)
             val httpTransport = UrlConnectionHttpTransport()
             val geminiClient = GeminiInteractionsClient(httpTransport)
             val weatherClient = OpenMeteoClient(httpTransport)
@@ -148,12 +158,18 @@ class AssistantRunner internal constructor(
                         isWifiConnected = { isWifiConnected(appContext) }
                     ),
                     SaveNoteTool(noteRepository),
+                    GetNotesTool(noteRepository),
+                    DeleteNoteTool(noteRepository),
                     GetWeatherTool(
                         weatherClient = weatherClient,
                         defaultCityProvider = { appConfig.defaultCity }
                     ),
                     CreateCalendarEventTool(calendarClient),
-                    GetCalendarEventsTool(calendarClient)
+                    GetCalendarEventsTool(calendarClient),
+                    SaveClassScheduleTool(scheduleRepository, reminderScheduler),
+                    GetClassScheduleTool(scheduleRepository),
+                    ToggleScheduleRemindersTool(scheduleRepository, reminderScheduler),
+                    ScheduleNotificationTool(reminderScheduler)
                 )
             )
 

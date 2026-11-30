@@ -15,4 +15,5 @@ data class SavedNote(
 interface NoteRepository {
     fun save(text: String): SavedNote
     fun list(): List<SavedNote>
+    fun delete(id: String): Boolean
 }

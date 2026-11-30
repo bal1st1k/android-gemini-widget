@@ -21,7 +21,13 @@ class AssistantPromptTest {
         assertTrue(prompt.contains("Europe/Kyiv"))
         assertTrue(prompt.contains("create_calendar_event"))
         assertTrue(prompt.contains("save_note"))
+        assertTrue(prompt.contains("get_notes"))
+        assertTrue(prompt.contains("delete_note"))
         assertTrue(prompt.contains("get_calendar_events"))
+        assertTrue(prompt.contains("save_class_schedule"))
+        assertTrue(prompt.contains("get_class_schedule"))
+        assertTrue(prompt.contains("toggle_schedule_reminders"))
+        assertTrue(prompt.contains("schedule_notification"))
         assertTrue(prompt.contains("get_weather"))
         assertTrue(prompt.contains("wake_laptop"))
     }
@@ -33,7 +39,8 @@ class AssistantPromptTest {
 
         assertTrue(prompt.contains(now.zone.id))
         assertTrue(prompt.contains(now.toLocalDate().toString()))
-        assertTrue(prompt.contains("ALWAYS call create_calendar_event"))
+        assertTrue(prompt.contains("call create_calendar_event"))
+        assertTrue(prompt.contains("schedule_notification"))
         assertTrue(prompt.contains("NO date, day, or time -> call save_note"))
     }
 }
