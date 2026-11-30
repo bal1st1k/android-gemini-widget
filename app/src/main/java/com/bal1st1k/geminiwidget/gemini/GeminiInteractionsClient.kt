@@ -8,7 +8,8 @@ import org.json.JSONObject
 data class ToolCallLog(
     val name: String,
     val ok: Boolean,
-    val summary: String
+    val summary: String,
+    val durationMs: Long = 0L
 )
 
 data class AssistantTurnResult(
@@ -75,12 +76,15 @@ class GeminiInteractionsClient(
 
             val resultSteps = JSONArray()
             for (call in functionCalls) {
+                val startNs = System.nanoTime()
                 val execResult = toolRegistry.execute(call.name, call.arguments)
+                val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
                 toolCallLogs.add(
                     ToolCallLog(
                         name = call.name,
                         ok = execResult.ok,
-                        summary = execResult.displaySummary
+                        summary = execResult.displaySummary,
+                        durationMs = durationMs
                     )
                 )
                 resultSteps.put(

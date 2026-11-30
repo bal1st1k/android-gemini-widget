@@ -6,16 +6,17 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import com.bal1st1k.geminiwidget.R
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.AssistantStyle
-import com.bal1st1k.geminiwidget.config.ThemeConfig
 import com.bal1st1k.geminiwidget.security.SecureKeyStore
 import com.bal1st1k.geminiwidget.ui.MainActivity
 
 /**
- * 4x2 themed home-screen widget displaying the latest assistant response and quick action triggers.
+ * 4x2 themed home-screen widget reflecting the selected [AssistantStyle]'s layout character
+ * safely via [RemoteViews].
  */
 class AssistantWidgetProvider : AppWidgetProvider() {
 
@@ -56,8 +57,13 @@ class AssistantWidgetProvider : AppWidgetProvider() {
 
             val shapeRes = shapeDrawableFor(theme.style)
             val bgAlpha = (theme.safeWidgetAlphaPercent * 255) / 100
-            val cardAlpha = if (theme.style == AssistantStyle.MINIMAL) {
-                (bgAlpha * 0.72f).toInt().coerceIn(0, 255)
+            val previewCardAlpha = when (theme.style) {
+                AssistantStyle.MINIMAL -> 0
+                AssistantStyle.CONSOLE -> (bgAlpha * 0.65f).toInt().coerceIn(0, 255)
+                AssistantStyle.AI_WEB, AssistantStyle.PAPER -> bgAlpha
+            }
+            val barAlpha = if (theme.style == AssistantStyle.MINIMAL) {
+                (bgAlpha * 0.55f).toInt().coerceIn(0, 255)
             } else {
                 bgAlpha
             }
@@ -71,41 +77,64 @@ class AssistantWidgetProvider : AppWidgetProvider() {
 
             views.setImageViewResource(R.id.widget_preview_bg, shapeRes)
             views.setInt(R.id.widget_preview_bg, "setColorFilter", theme.surfaceColor)
-            views.setInt(R.id.widget_preview_bg, "setImageAlpha", cardAlpha)
+            views.setInt(R.id.widget_preview_bg, "setImageAlpha", previewCardAlpha)
 
             views.setImageViewResource(R.id.widget_ask_bg, shapeRes)
             views.setInt(R.id.widget_ask_bg, "setColorFilter", theme.surfaceColor)
-            views.setInt(R.id.widget_ask_bg, "setImageAlpha", cardAlpha)
+            views.setInt(R.id.widget_ask_bg, "setImageAlpha", barAlpha)
 
             views.setImageViewResource(R.id.widget_mic_bg, shapeRes)
             views.setInt(R.id.widget_mic_bg, "setColorFilter", theme.surfaceColor)
-            views.setInt(R.id.widget_mic_bg, "setImageAlpha", cardAlpha)
+            views.setInt(R.id.widget_mic_bg, "setImageAlpha", barAlpha)
 
             views.setImageViewResource(R.id.widget_notes_bg, shapeRes)
             views.setInt(R.id.widget_notes_bg, "setColorFilter", theme.accentColor)
             views.setInt(R.id.widget_notes_bg, "setImageAlpha", maxOf(bgAlpha, 210))
 
-            // Text & accent coloring
-            val titleText = if (theme.style == AssistantStyle.CONSOLE) {
-                "> GEMINI WIDGET"
-            } else {
-                context.getString(R.string.app_name)
+            // Style-specific divider and chrome
+            val showDivider = theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.PAPER
+            views.setViewVisibility(R.id.widget_divider, if (showDivider) View.VISIBLE else View.GONE)
+            if (showDivider) {
+                val dividerColor = if (theme.style == AssistantStyle.PAPER) theme.textColor else theme.borderColor
+                views.setInt(R.id.widget_divider, "setColorFilter", dividerColor)
+                views.setInt(R.id.widget_divider, "setImageAlpha", bgAlpha)
             }
-            val badgeText = if (theme.style == AssistantStyle.CONSOLE) {
-                "[${theme.style.name}]"
-            } else {
-                theme.style.displayName
+
+            val titleText = when (theme.style) {
+                AssistantStyle.CONSOLE -> "> GEMINI_CLI"
+                AssistantStyle.AI_WEB -> "Gemini"
+                AssistantStyle.MINIMAL -> "Gemini"
+                AssistantStyle.PAPER -> "Gemini Notebook"
             }
-            val previewText = appConfig.lastAssistantPreview.ifBlank {
+            val badgeText = when (theme.style) {
+                AssistantStyle.CONSOLE -> "[CONSOLE]"
+                else -> theme.style.displayName
+            }
+            val rawPreview = appConfig.lastAssistantPreview.ifBlank {
                 if (hasKey) {
                     context.getString(R.string.widget_empty_preview)
                 } else {
                     context.getString(R.string.missing_key_hint)
                 }
             }
+            val previewText = if (theme.style == AssistantStyle.CONSOLE) {
+                "> $rawPreview"
+            } else {
+                rawPreview
+            }
+
+            val askPrompt = when (theme.style) {
+                AssistantStyle.CONSOLE -> ">_ Ask..."
+                AssistantStyle.AI_WEB -> "Message Gemini..."
+                AssistantStyle.MINIMAL -> "Ask anything..."
+                AssistantStyle.PAPER -> "Write an entry..."
+            }
 
             views.setTextViewText(R.id.widget_title, titleText)
-            views.setTextColor(R.id.widget_title, theme.textColor)
+            views.setTextColor(
+                R.id.widget_title,
+                if (theme.style == AssistantStyle.CONSOLE) theme.accentColor else theme.textColor
+            )
 
             views.setTextViewText(R.id.widget_style_badge, badgeText)
             views.setTextColor(
@@ -116,13 +145,25 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_preview, previewText)
             views.setTextColor(R.id.widget_preview, theme.textColor)
 
-            views.setTextViewText(
-                R.id.widget_ask_text,
-                if (theme.style == AssistantStyle.CONSOLE) "> Ask..." else context.getString(R.string.widget_ask)
-            )
+            views.setTextViewText(R.id.widget_ask_text, askPrompt)
             views.setTextColor(R.id.widget_ask_text, theme.hintTextColor)
 
+            val showAskArrow = theme.style == AssistantStyle.AI_WEB
+            views.setViewVisibility(R.id.widget_ask_arrow, if (showAskArrow) View.VISIBLE else View.GONE)
+            if (showAskArrow) {
+                views.setTextColor(R.id.widget_ask_arrow, theme.accentColor)
+            }
+
+            views.setTextViewText(
+                R.id.widget_mic_text,
+                if (theme.style == AssistantStyle.CONSOLE) "[MIC]" else context.getString(R.string.btn_mic)
+            )
             views.setTextColor(R.id.widget_mic_text, theme.textColor)
+
+            views.setTextViewText(
+                R.id.widget_notes_text,
+                if (theme.style == AssistantStyle.CONSOLE) "[NOTES]" else context.getString(R.string.btn_notes)
+            )
             views.setTextColor(R.id.widget_notes_text, theme.contrastOnAccent)
 
             // Click actions

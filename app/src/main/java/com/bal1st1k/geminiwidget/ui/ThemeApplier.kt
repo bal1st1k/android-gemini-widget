@@ -2,10 +2,14 @@ package com.bal1st1k.geminiwidget.ui
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsetsController
 import android.widget.Button
@@ -16,7 +20,8 @@ import com.bal1st1k.geminiwidget.config.ThemeConfig
 import kotlin.math.roundToInt
 
 /**
- * Applies [ThemeConfig] styling across Android views using standard [GradientDrawable] and [Typeface].
+ * Applies [ThemeConfig] styling across Android views using standard [GradientDrawable],
+ * [LayerDrawable], and [Typeface].
  */
 object ThemeApplier {
 
@@ -48,9 +53,26 @@ object ThemeApplier {
         }
     }
 
+    fun underlineDrawable(
+        context: Context,
+        lineColor: Int,
+        thicknessDp: Float = 2f
+    ): Drawable {
+        val bar = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(lineColor)
+        }
+        return LayerDrawable(arrayOf(bar)).apply {
+            setLayerGravity(0, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
+            setLayerHeight(0, maxOf(1, dpToPx(context, thicknessDp)))
+        }
+    }
+
     fun applySystemBars(activity: Activity, theme: ThemeConfig) {
         val window = activity.window
+        @Suppress("DEPRECATION")
         window.statusBarColor = theme.backgroundColor
+        @Suppress("DEPRECATION")
         window.navigationBarColor = theme.backgroundColor
 
         val isLight = theme.isLightBackground
@@ -92,53 +114,102 @@ object ThemeApplier {
         )
     }
 
-    fun stylePrimaryButton(button: Button, theme: ThemeConfig) {
+    fun stylePrimaryButton(
+        button: Button,
+        theme: ThemeConfig,
+        cornerRadiusDp: Float = theme.style.cornerRadiusDp
+    ) {
         button.background = roundedDrawable(
             context = button.context,
             fillColor = theme.accentColor,
-            cornerRadiusDp = theme.style.cornerRadiusDp,
+            cornerRadiusDp = cornerRadiusDp,
             strokeWidthDp = 0f
         )
         button.setTextColor(theme.contrastOnAccent)
-        button.typeface = typefaceFor(theme.style)
+        button.setTypeface(typefaceFor(theme.style), Typeface.BOLD)
     }
 
     fun styleGhostButton(
         button: Button,
         theme: ThemeConfig,
-        mutedText: Boolean = false
+        mutedText: Boolean = false,
+        cornerRadiusDp: Float = theme.style.cornerRadiusDp
     ) {
         button.background = roundedDrawable(
             context = button.context,
             fillColor = theme.surfaceColor,
             strokeColor = theme.borderColor,
-            cornerRadiusDp = theme.style.cornerRadiusDp,
-            strokeWidthDp = maxOf(theme.style.borderWidthDp, if (theme.style == AssistantStyle.MINIMAL) 0.75f else 1f)
+            cornerRadiusDp = cornerRadiusDp,
+            strokeWidthDp = maxOf(theme.style.borderWidthDp, 1f)
         )
         button.setTextColor(if (mutedText) theme.secondaryTextColor else theme.textColor)
-        button.typeface = typefaceFor(theme.style)
+        button.setTypeface(typefaceFor(theme.style), Typeface.NORMAL)
+    }
+
+    fun styleTextOnlyButton(
+        button: Button,
+        theme: ThemeConfig,
+        textColor: Int = theme.textColor,
+        bold: Boolean = false
+    ) {
+        button.setBackgroundColor(Color.TRANSPARENT)
+        button.setTextColor(textColor)
+        button.setTypeface(typefaceFor(theme.style), if (bold) Typeface.BOLD else Typeface.NORMAL)
     }
 
     fun styleTabButton(button: Button, selected: Boolean, theme: ThemeConfig) {
-        if (selected) {
-            button.background = roundedDrawable(
-                context = button.context,
-                fillColor = theme.accentColor,
-                cornerRadiusDp = theme.style.cornerRadiusDp,
-                strokeWidthDp = 0f
-            )
-            button.setTextColor(theme.contrastOnAccent)
-            button.setTypeface(typefaceFor(theme.style), Typeface.BOLD)
-        } else {
-            button.background = roundedDrawable(
-                context = button.context,
-                fillColor = theme.surfaceColor,
-                strokeColor = theme.borderColor,
-                cornerRadiusDp = theme.style.cornerRadiusDp,
-                strokeWidthDp = theme.style.borderWidthDp
-            )
-            button.setTextColor(theme.secondaryTextColor)
-            button.setTypeface(typefaceFor(theme.style), Typeface.NORMAL)
+        val tf = typefaceFor(theme.style)
+        when (theme.style) {
+            AssistantStyle.CONSOLE -> {
+                button.background = if (selected) {
+                    underlineDrawable(button.context, theme.accentColor, thicknessDp = 2f)
+                } else {
+                    null
+                }
+                if (!selected) button.setBackgroundColor(Color.TRANSPARENT)
+                button.setTextColor(if (selected) theme.accentColor else theme.secondaryTextColor)
+                button.setTypeface(tf, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            }
+
+            AssistantStyle.AI_WEB -> {
+                if (selected) {
+                    button.background = roundedDrawable(
+                        context = button.context,
+                        fillColor = theme.accentColor,
+                        cornerRadiusDp = 16f
+                    )
+                    button.setTextColor(theme.contrastOnAccent)
+                    button.setTypeface(tf, Typeface.BOLD)
+                } else {
+                    button.setBackgroundColor(Color.TRANSPARENT)
+                    button.setTextColor(theme.secondaryTextColor)
+                    button.setTypeface(tf, Typeface.NORMAL)
+                }
+            }
+
+            AssistantStyle.MINIMAL -> {
+                if (selected) {
+                    button.background = underlineDrawable(button.context, theme.accentColor, thicknessDp = 2f)
+                    button.setTextColor(theme.textColor)
+                    button.setTypeface(tf, Typeface.BOLD)
+                } else {
+                    button.setBackgroundColor(Color.TRANSPARENT)
+                    button.setTextColor(theme.secondaryTextColor)
+                    button.setTypeface(tf, Typeface.NORMAL)
+                }
+            }
+
+            AssistantStyle.PAPER -> {
+                if (selected) {
+                    button.background = underlineDrawable(button.context, theme.accentColor, thicknessDp = 2f)
+                    button.setTextColor(theme.textColor)
+                    button.setTypeface(tf, Typeface.BOLD)
+                } else {
+                    button.setBackgroundColor(Color.TRANSPARENT)
+                    button.setTextColor(theme.secondaryTextColor)
+                    button.setTypeface(tf, Typeface.NORMAL)
+                }
+            }
         }
     }
 

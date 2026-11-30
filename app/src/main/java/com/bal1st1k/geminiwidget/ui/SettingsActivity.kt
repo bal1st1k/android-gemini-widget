@@ -3,6 +3,8 @@ package com.bal1st1k.geminiwidget.ui
 import android.app.Activity
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -19,7 +21,8 @@ import com.bal1st1k.geminiwidget.security.SecureKeyStore
 import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
 
 /**
- * Settings form for Gemini API key, Wake-on-LAN, default weather city, and live Appearance customization.
+ * Settings form with pinned header Save button, auto-applied live Appearance customization,
+ * and style-accurate layout preview.
  */
 class SettingsActivity : Activity() {
 
@@ -47,12 +50,6 @@ class SettingsActivity : Activity() {
     private lateinit var widgetAlphaSeek: SeekBar
 
     private lateinit var previewBg: LinearLayout
-    private lateinit var previewCard: LinearLayout
-    private lateinit var previewMeta: TextView
-    private lateinit var previewUser: TextView
-    private lateinit var previewReply: TextView
-    private lateinit var previewBadge: TextView
-
     private lateinit var draftTheme: ThemeConfig
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,13 +86,7 @@ class SettingsActivity : Activity() {
         hexAccent = findViewById(R.id.txt_hex_accent)
         widgetAlphaLabel = findViewById(R.id.txt_widget_alpha_label)
         widgetAlphaSeek = findViewById(R.id.seek_widget_alpha)
-
         previewBg = findViewById(R.id.layout_preview_bg)
-        previewCard = findViewById(R.id.layout_preview_card)
-        previewMeta = findViewById(R.id.txt_preview_meta)
-        previewUser = findViewById(R.id.txt_preview_user)
-        previewReply = findViewById(R.id.txt_preview_reply)
-        previewBadge = findViewById(R.id.txt_preview_badge)
 
         findViewById<Button>(R.id.btn_back).setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_clear_key).setOnClickListener {
@@ -108,6 +99,7 @@ class SettingsActivity : Activity() {
         for ((style, button) in styleButtons) {
             button.setOnClickListener {
                 draftTheme = appConfig.getThemeForStyle(style)
+                persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
@@ -115,24 +107,28 @@ class SettingsActivity : Activity() {
         findViewById<View>(R.id.row_color_bg).setOnClickListener {
             ColorPickerDialog.show(this, "Background color", draftTheme.backgroundColor) { color ->
                 draftTheme = draftTheme.copy(backgroundColor = color)
+                persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
         findViewById<View>(R.id.row_color_surface).setOnClickListener {
             ColorPickerDialog.show(this, "Surface color", draftTheme.surfaceColor) { color ->
                 draftTheme = draftTheme.copy(surfaceColor = color)
+                persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
         findViewById<View>(R.id.row_color_text).setOnClickListener {
             ColorPickerDialog.show(this, "Text color", draftTheme.textColor) { color ->
                 draftTheme = draftTheme.copy(textColor = color)
+                persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
         findViewById<View>(R.id.row_color_accent).setOnClickListener {
             ColorPickerDialog.show(this, "Accent color", draftTheme.accentColor) { color ->
                 draftTheme = draftTheme.copy(accentColor = color)
+                persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
@@ -145,7 +141,10 @@ class SettingsActivity : Activity() {
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                persistAppearanceLive()
+            }
         })
 
         findViewById<Button>(R.id.btn_reset_style).setOnClickListener {
@@ -156,6 +155,11 @@ class SettingsActivity : Activity() {
         }
 
         loadValues()
+    }
+
+    private fun persistAppearanceLive() {
+        appConfig.themeConfig = draftTheme
+        AssistantWidgetProvider.updateAllWidgets(this)
     }
 
     private fun loadValues() {
@@ -208,6 +212,14 @@ class SettingsActivity : Activity() {
 
     private fun renderLivePreview() {
         val t = draftTheme
+        val tf = ThemeApplier.typefaceFor(t.style)
+        val dp4 = ThemeApplier.dpToPx(this, 4f)
+        val dp6 = ThemeApplier.dpToPx(this, 6f)
+        val dp8 = ThemeApplier.dpToPx(this, 8f)
+        val dp10 = ThemeApplier.dpToPx(this, 10f)
+        val dp12 = ThemeApplier.dpToPx(this, 12f)
+
+        previewBg.removeAllViews()
         ThemeApplier.styleSurface(
             view = previewBg,
             theme = t,
@@ -216,44 +228,200 @@ class SettingsActivity : Activity() {
             strokeWidthDp = 1f,
             strokeColor = t.borderColor
         )
-        ThemeApplier.styleSurface(
-            view = previewCard,
-            theme = t,
-            fillColor = t.surfaceColor,
-            cornerRadiusDp = t.style.cornerRadiusDp,
-            strokeWidthDp = t.style.borderWidthDp,
-            strokeColor = t.borderColor
-        )
 
-        previewMeta.text = "${t.style.displayName} · ${t.safeWidgetAlphaPercent}% widget opacity"
-        ThemeApplier.styleText(previewMeta, t, secondary = true)
-
-        previewUser.text = when (t.style) {
-            AssistantStyle.CONSOLE -> "> Weather in Kyiv?"
-            AssistantStyle.AI_WEB -> "Weather in Kyiv?"
-            AssistantStyle.MINIMAL -> "Weather in Kyiv?"
-            AssistantStyle.PAPER -> "Prompt: Weather in Kyiv?"
-        }
-        previewUser.setTextColor(
-            if (t.style == AssistantStyle.CONSOLE || t.style == AssistantStyle.MINIMAL) {
-                t.accentColor
-            } else {
-                t.secondaryTextColor
+        when (t.style) {
+            AssistantStyle.CONSOLE -> {
+                previewBg.addView(previewLabel("gemini@device:~$   [ chat ]  [ notes ]", 11f, t.secondaryTextColor, tf))
+                previewBg.addView(previewDivider(t.borderColor, dp4, dp6))
+                previewBg.addView(previewLabel("> Weather in Kyiv?", 12f, t.accentColor, tf, bold = true))
+                previewBg.addView(previewLabel("[OK] get_weather · 180ms", 11f, t.accentColor, tf))
+                previewBg.addView(previewLabel("Kyiv: +4°C, light rain.", 12.5f, t.textColor, tf, bottomPad = dp8))
+                previewBg.addView(previewDivider(t.borderColor, 0, dp6))
+                val bar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                bar.addView(previewLabel(">_ Ask...", 12f, t.hintTextColor, tf).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                bar.addView(previewLabel("[RUN]", 11.5f, t.accentColor, tf, bold = true))
+                previewBg.addView(bar)
             }
-        )
-        previewUser.typeface = ThemeApplier.typefaceFor(t.style)
 
-        previewReply.text = "Kyiv: +4°C, light rain."
-        ThemeApplier.styleText(previewReply, t)
+            AssistantStyle.AI_WEB -> {
+                val topRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 0, 0, dp8)
+                }
+                topRow.addView(previewLabel("Gemini Widget", 12f, t.textColor, tf, bold = true).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                val segPill = TextView(this).apply {
+                    text = "Chat  |  Notes"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    setTextColor(t.secondaryTextColor)
+                    typeface = tf
+                    setPadding(dp8, dp4, dp8, dp4)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.surfaceColor, t.borderColor, 14f, 1f)
+                }
+                topRow.addView(segPill)
+                previewBg.addView(topRow)
 
-        previewBadge.background = ThemeApplier.roundedDrawable(
-            context = this,
-            fillColor = t.accentColor,
-            cornerRadiusDp = t.style.cornerRadiusDp
-        )
-        previewBadge.setTextColor(t.contrastOnAccent)
-        previewBadge.setTypeface(ThemeApplier.typefaceFor(t.style), Typeface.BOLD)
+                val userRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                    setPadding(0, 0, 0, dp8)
+                }
+                val bubble = TextView(this).apply {
+                    text = "Weather in Kyiv?"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(t.textColor)
+                    typeface = tf
+                    setPadding(dp10, dp6, dp10, dp6)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.userBubbleColor, t.borderColor, 16f, 1f)
+                }
+                userRow.addView(bubble)
+                previewBg.addView(userRow)
+
+                previewBg.addView(previewLabel("Gemini", 11f, t.secondaryTextColor, tf, bold = true, bottomPad = dp4))
+                val toolChip = TextView(this).apply {
+                    text = "get_weather · Kyiv: 4°C"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    setTextColor(t.accentColor)
+                    typeface = tf
+                    setPadding(dp8, dp4 / 2, dp8, dp4 / 2)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp4 }
+                    background = ThemeApplier.roundedDrawable(
+                        this@SettingsActivity,
+                        ThemeConfig.blendColors(t.surfaceColor, t.accentColor, 0.14f),
+                        cornerRadiusDp = 12f
+                    )
+                }
+                previewBg.addView(toolChip)
+                previewBg.addView(previewLabel("Kyiv: +4°C, light rain.", 12.5f, t.textColor, tf, bottomPad = dp8))
+
+                val pillBar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp12, dp6, dp6, dp6)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.surfaceColor, t.borderColor, 22f, 1f)
+                }
+                pillBar.addView(previewLabel("Message Gemini...", 12f, t.hintTextColor, tf).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                val sendDot = TextView(this).apply {
+                    text = "↑"
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(t.contrastOnAccent)
+                    setTypeface(tf, Typeface.BOLD)
+                    setPadding(dp8, dp4 / 2, dp8, dp4 / 2)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.accentColor, cornerRadiusDp = 16f)
+                }
+                pillBar.addView(sendDot)
+                previewBg.addView(pillBar)
+            }
+
+            AssistantStyle.MINIMAL -> {
+                previewBg.addView(previewLabel("Chat    Notes", 11.5f, t.textColor, tf, bold = true, bottomPad = dp10))
+                previewBg.addView(previewLabel("Weather in Kyiv?", 12.5f, t.textColor, tf, bold = true, bottomPad = dp8))
+                val replyRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, 0, 0, dp10)
+                }
+                val bar = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ThemeApplier.dpToPx(this@SettingsActivity, 2f),
+                        LinearLayout.LayoutParams.MATCH_PARENT
+                    ).apply { marginEnd = dp8 }
+                    setBackgroundColor(t.accentColor)
+                }
+                replyRow.addView(bar)
+                replyRow.addView(previewLabel("Kyiv: +4°C, light rain.", 12.5f, t.textColor, tf))
+                previewBg.addView(replyRow)
+                previewBg.addView(previewDivider(t.borderColor, 0, dp6))
+                val bottom = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                bottom.addView(previewLabel("Ask anything...", 12f, t.hintTextColor, tf).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                bottom.addView(previewLabel("→", 14f, t.accentColor, tf, bold = true))
+                previewBg.addView(bottom)
+            }
+
+            AssistantStyle.PAPER -> {
+                previewBg.addView(previewLabel("Gemini Notebook · ${t.safeWidgetAlphaPercent}%", 12f, t.textColor, tf, bold = true))
+                previewBg.addView(previewDivider(t.textColor, dp4, dp8, heightDp = 1.5f))
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp10, dp8, dp10, dp8)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp8 }
+                }
+                ThemeApplier.styleSurface(card, t, fillColor = t.surfaceColor, cornerRadiusDp = 8f, strokeWidthDp = 1f)
+                card.addView(previewLabel("PROMPT", 9.5f, t.secondaryTextColor, tf, bold = true))
+                card.addView(previewLabel("Weather in Kyiv?", 12f, t.textColor, tf, bottomPad = dp6))
+                card.addView(previewLabel("RESPONSE", 9.5f, t.accentColor, tf, bold = true))
+                card.addView(previewLabel("Kyiv: +4°C, light rain.", 12.5f, t.textColor, tf))
+                previewBg.addView(card)
+
+                val formCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp10, dp6, dp6, dp6)
+                }
+                ThemeApplier.styleSurface(formCard, t, fillColor = t.surfaceColor, cornerRadiusDp = 8f, strokeWidthDp = 1f)
+                formCard.addView(previewLabel("Write an entry...", 12f, t.hintTextColor, tf).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                val sendBtn = TextView(this).apply {
+                    text = "→"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(t.contrastOnAccent)
+                    setTypeface(tf, Typeface.BOLD)
+                    setPadding(dp8, dp4 / 2, dp8, dp4 / 2)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.accentColor, cornerRadiusDp = 6f)
+                }
+                formCard.addView(sendBtn)
+                previewBg.addView(formCard)
+            }
+        }
     }
+
+    private fun previewLabel(
+        text: String,
+        sizeSp: Float,
+        color: Int,
+        tf: Typeface,
+        bold: Boolean = false,
+        bottomPad: Int = 0
+    ): TextView = TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextColor(color)
+        setTypeface(tf, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        if (bottomPad > 0) setPadding(0, 0, 0, bottomPad)
+    }
+
+    private fun previewDivider(color: Int, topMargin: Int, bottomMargin: Int, heightDp: Float = 1f): View =
+        View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                maxOf(1, ThemeApplier.dpToPx(this@SettingsActivity, heightDp))
+            ).apply {
+                this.topMargin = topMargin
+                this.bottomMargin = bottomMargin
+            }
+            setBackgroundColor(color)
+        }
 
     private fun refreshKeyStatus() {
         keyStatusView.setText(
