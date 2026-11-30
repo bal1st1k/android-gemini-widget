@@ -16,15 +16,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="10dp">
 
         <!-- Header row -->
         <LinearLayout
+            android:id="@+id/widget_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingBottom="5dp">
+            android:paddingBottom="4dp">
 
             <TextView
                 android:id="@+id/widget_title"
@@ -80,7 +81,7 @@
                 android:ellipsize="end"
                 android:gravity="top|start"
                 android:lineSpacingExtra="2dp"
-                android:maxLines="4"
+                android:maxLines="6"
                 android:padding="8dp"
                 android:text="@string/widget_empty_preview"
                 android:textColor="@color/text_primary"
@@ -90,8 +91,8 @@
         <!-- Bottom quick-action bar -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="38dp"
-            android:layout_marginTop="8dp"
+            android:layout_height="36dp"
+            android:layout_marginTop="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 

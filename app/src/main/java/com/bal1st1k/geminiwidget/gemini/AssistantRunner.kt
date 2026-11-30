@@ -1,0 +1,181 @@
+package com.bal1st1k.geminiwidget.gemini
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import com.bal1st1k.geminiwidget.calendar.AndroidCalendarClient
+import com.bal1st1k.geminiwidget.config.AppConfig
+import com.bal1st1k.geminiwidget.notes.LocalNoteRepository
+import com.bal1st1k.geminiwidget.notes.NoteRepository
+import com.bal1st1k.geminiwidget.security.SecureKeyStore
+import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
+import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
+import com.bal1st1k.geminiwidget.tools.GetWeatherTool
+import com.bal1st1k.geminiwidget.tools.SaveNoteTool
+import com.bal1st1k.geminiwidget.tools.ToolRegistry
+import com.bal1st1k.geminiwidget.tools.WakeLaptopTool
+import com.bal1st1k.geminiwidget.weather.OpenMeteoClient
+import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * Shared application-scoped assistant coordinator used by both [com.bal1st1k.geminiwidget.ui.MainActivity]
+ * and [com.bal1st1k.geminiwidget.ui.QuickAskActivity] so tool wiring, system prompt, and background
+ * execution survive overlay dismissal.
+ */
+class AssistantRunner internal constructor(
+    val noteRepository: NoteRepository,
+    val toolRegistry: ToolRegistry,
+    private val geminiClient: GeminiInteractionsClient,
+    private val apiKeyProvider: () -> String?,
+    private val modelProvider: () -> String,
+    private val previewWriter: (String) -> Unit,
+    private val systemInstructionProvider: () -> String = { AssistantPrompt.SYSTEM_INSTRUCTION },
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor(),
+    private val mainDispatcher: (() -> Unit) -> Unit,
+    private val widgetRefresher: () -> Unit,
+    private val appConfigRef: AppConfig? = null
+) {
+
+    val appConfig: AppConfig
+        get() = appConfigRef ?: error("AppConfig is only available in Android runtime instances")
+
+    fun hasApiKey(): Boolean = !apiKeyProvider().isNullOrBlank()
+
+    fun runCommandAsync(
+        command: String,
+        onSuccess: (AssistantTurnResult) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty()) return
+
+        val apiKey = apiKeyProvider()
+        if (apiKey.isNullOrBlank()) {
+            onError(MISSING_KEY_MESSAGE)
+            return
+        }
+
+        val model = modelProvider()
+        executor.execute {
+            try {
+                val result = geminiClient.sendCommand(
+                    apiKey = apiKey,
+                    model = model,
+                    userText = trimmed,
+                    systemInstruction = systemInstructionProvider(),
+                    toolRegistry = toolRegistry
+                )
+                previewWriter(result.replyText)
+                mainDispatcher {
+                    widgetRefresher()
+                    onSuccess(result)
+                }
+            } catch (e: Exception) {
+                val msg = e.message ?: e::class.java.simpleName
+                mainDispatcher {
+                    onError(msg)
+                }
+            }
+        }
+    }
+
+    fun runQuickAskInBackground(command: String) {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty()) return
+
+        val apiKey = apiKeyProvider()
+        if (apiKey.isNullOrBlank()) {
+            previewWriter(MISSING_KEY_MESSAGE)
+            mainDispatcher { widgetRefresher() }
+            return
+        }
+
+        previewWriter("> $trimmed\nThinking...")
+        widgetRefresher()
+
+        val model = modelProvider()
+        executor.execute {
+            try {
+                val result = geminiClient.sendCommand(
+                    apiKey = apiKey,
+                    model = model,
+                    userText = trimmed,
+                    systemInstruction = systemInstructionProvider(),
+                    toolRegistry = toolRegistry
+                )
+                previewWriter(result.replyText)
+            } catch (e: Exception) {
+                val msg = e.message ?: e::class.java.simpleName
+                previewWriter("> $trimmed\n[error] $msg")
+            }
+            mainDispatcher { widgetRefresher() }
+        }
+    }
+
+    companion object {
+        const val MISSING_KEY_MESSAGE = "Save your Gemini API key in Settings first."
+
+        @Volatile
+        private var instance: AssistantRunner? = null
+
+        fun getInstance(context: Context): AssistantRunner {
+            return instance ?: synchronized(this) {
+                instance ?: createDefault(context.applicationContext).also { instance = it }
+            }
+        }
+
+        private fun createDefault(appContext: Context): AssistantRunner {
+            val appConfig = AppConfig(appContext)
+            val secureKeyStore = SecureKeyStore(appContext)
+            val noteRepository = LocalNoteRepository(File(appContext.filesDir, "notes.json"))
+            val httpTransport = UrlConnectionHttpTransport()
+            val geminiClient = GeminiInteractionsClient(httpTransport)
+            val weatherClient = OpenMeteoClient(httpTransport)
+            val calendarClient = AndroidCalendarClient(appContext)
+            val mainHandler = Handler(Looper.getMainLooper())
+
+            val toolRegistry = ToolRegistry(
+                listOf(
+                    WakeLaptopTool(
+                        macProvider = { appConfig.laptopMac },
+                        broadcastIpProvider = { appConfig.wolBroadcastIp },
+                        portProvider = { appConfig.wolPort },
+                        isWifiConnected = { isWifiConnected(appContext) }
+                    ),
+                    SaveNoteTool(noteRepository),
+                    GetWeatherTool(
+                        weatherClient = weatherClient,
+                        defaultCityProvider = { appConfig.defaultCity }
+                    ),
+                    CreateCalendarEventTool(calendarClient),
+                    GetCalendarEventsTool(calendarClient)
+                )
+            )
+
+            return AssistantRunner(
+                noteRepository = noteRepository,
+                toolRegistry = toolRegistry,
+                geminiClient = geminiClient,
+                apiKeyProvider = { secureKeyStore.getApiKey() },
+                modelProvider = { appConfig.model },
+                previewWriter = { preview -> appConfig.lastAssistantPreview = preview },
+                mainDispatcher = { action -> mainHandler.post(action) },
+                widgetRefresher = { AssistantWidgetProvider.updateAllWidgets(appContext) },
+                appConfigRef = appConfig
+            )
+        }
+
+        private fun isWifiConnected(context: Context): Boolean {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val activeNetwork = cm.activeNetwork ?: return false
+            val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
+            return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        }
+    }
+}

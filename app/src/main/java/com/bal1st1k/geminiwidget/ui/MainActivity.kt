@@ -6,11 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -23,34 +19,21 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.bal1st1k.geminiwidget.R
-import com.bal1st1k.geminiwidget.calendar.AndroidCalendarClient
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.config.ThemeConfig
-import com.bal1st1k.geminiwidget.gemini.AssistantPrompt
+import com.bal1st1k.geminiwidget.gemini.AssistantRunner
 import com.bal1st1k.geminiwidget.gemini.AssistantTurnResult
-import com.bal1st1k.geminiwidget.gemini.GeminiInteractionsClient
 import com.bal1st1k.geminiwidget.gemini.ToolCallLog
-import com.bal1st1k.geminiwidget.gemini.UrlConnectionHttpTransport
-import com.bal1st1k.geminiwidget.notes.LocalNoteRepository
 import com.bal1st1k.geminiwidget.notes.NoteRepository
 import com.bal1st1k.geminiwidget.security.SecureKeyStore
 import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
 import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
-import com.bal1st1k.geminiwidget.tools.GetWeatherTool
-import com.bal1st1k.geminiwidget.tools.SaveNoteTool
-import com.bal1st1k.geminiwidget.tools.ToolRegistry
-import com.bal1st1k.geminiwidget.tools.WakeLaptopTool
-import com.bal1st1k.geminiwidget.weather.OpenMeteoClient
-import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
-import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 /**
  * Main assistant workspace adapting layout architecture, chrome, empty state, message rendering,
@@ -66,15 +49,10 @@ class MainActivity : Activity() {
         data class Error(val text: String) : ChatEntry()
     }
 
+    private lateinit var assistantRunner: AssistantRunner
     private lateinit var appConfig: AppConfig
     private lateinit var secureKeyStore: SecureKeyStore
     private lateinit var noteRepository: NoteRepository
-    private lateinit var toolRegistry: ToolRegistry
-    private val httpTransport = UrlConnectionHttpTransport()
-    private val geminiClient = GeminiInteractionsClient(httpTransport)
-
-    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     private lateinit var rootView: View
     private lateinit var headerLayout: LinearLayout
@@ -114,28 +92,10 @@ class MainActivity : Activity() {
         rootView = findViewById(R.id.root_main)
         rootView.applySystemAndImeInsets()
 
-        appConfig = AppConfig(this)
+        assistantRunner = AssistantRunner.getInstance(this)
+        appConfig = assistantRunner.appConfig
         secureKeyStore = SecureKeyStore(this)
-        noteRepository = LocalNoteRepository(File(filesDir, "notes.json"))
-        val weatherClient = OpenMeteoClient(httpTransport)
-        val calendarClient = AndroidCalendarClient(this)
-        toolRegistry = ToolRegistry(
-            listOf(
-                WakeLaptopTool(
-                    macProvider = { appConfig.laptopMac },
-                    broadcastIpProvider = { appConfig.wolBroadcastIp },
-                    portProvider = { appConfig.wolPort },
-                    isWifiConnected = ::isWifiConnected
-                ),
-                SaveNoteTool(noteRepository),
-                GetWeatherTool(
-                    weatherClient = weatherClient,
-                    defaultCityProvider = { appConfig.defaultCity }
-                ),
-                CreateCalendarEventTool(calendarClient),
-                GetCalendarEventsTool(calendarClient)
-            )
-        )
+        noteRepository = assistantRunner.noteRepository
 
         headerLayout = findViewById(R.id.layout_header)
         dividerHeader = findViewById(R.id.divider_header)
@@ -166,7 +126,7 @@ class MainActivity : Activity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         micButton.setOnClickListener {
-            Toast.makeText(this, R.string.voice_stage_two, Toast.LENGTH_SHORT).show()
+            VoiceInputHelper.launchSpeechRecognizer(this, getString(R.string.voice_prompt))
         }
 
         sendButton.setOnClickListener { submitCommand() }
@@ -205,9 +165,18 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onDestroy() {
-        executor.shutdownNow()
-        super.onDestroy()
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VoiceInputHelper.REQUEST_CODE_VOICE) {
+            val recognized = VoiceInputHelper.extractRecognizedText(resultCode, data)
+            if (recognized != null) {
+                commandInput.setText(recognized)
+                commandInput.setSelection(recognized.length)
+                submitCommand(recognized)
+            }
+        }
     }
 
     private fun applyCurrentTheme(force: Boolean = false) {
@@ -504,7 +473,7 @@ class MainActivity : Activity() {
             }
             intent.getBooleanExtra(EXTRA_MIC_ACTION, false) -> {
                 switchTab(ActiveTab.CHAT)
-                Toast.makeText(this, R.string.voice_stage_two, Toast.LENGTH_SHORT).show()
+                VoiceInputHelper.launchSpeechRecognizer(this, getString(R.string.voice_prompt))
             }
             intent.getBooleanExtra(EXTRA_FOCUS_INPUT, false) -> {
                 switchTab(ActiveTab.CHAT)
@@ -530,10 +499,9 @@ class MainActivity : Activity() {
             switchTab(ActiveTab.CHAT)
         }
 
-        val apiKey = secureKeyStore.getApiKey()
-        if (apiKey.isNullOrBlank()) {
+        if (!assistantRunner.hasApiKey()) {
             hasLastError = true
-            lastErrorMessage = "Save your Gemini API key in Settings first."
+            lastErrorMessage = AssistantRunner.MISSING_KEY_MESSAGE
             chatEntries.add(ChatEntry.User(command))
             chatEntries.add(ChatEntry.Error(lastErrorMessage))
             updateStatusText()
@@ -550,26 +518,11 @@ class MainActivity : Activity() {
         chatEntries.add(ChatEntry.User(command))
         renderChatEntries()
 
-        val model = appConfig.model
-        executor.execute {
-            try {
-                val result = geminiClient.sendCommand(
-                    apiKey = apiKey,
-                    model = model,
-                    userText = command,
-                    systemInstruction = AssistantPrompt.SYSTEM_INSTRUCTION,
-                    toolRegistry = toolRegistry
-                )
-                mainHandler.post {
-                    onAssistantSuccess(result)
-                }
-            } catch (e: Exception) {
-                val msg = e.message ?: e::class.java.simpleName
-                mainHandler.post {
-                    onAssistantError(msg)
-                }
-            }
-        }
+        assistantRunner.runCommandAsync(
+            command = command,
+            onSuccess = ::onAssistantSuccess,
+            onError = ::onAssistantError
+        )
     }
 
     private fun onAssistantSuccess(result: AssistantTurnResult) {
@@ -583,9 +536,6 @@ class MainActivity : Activity() {
         lastErrorMessage = ""
         chatEntries.add(ChatEntry.Assistant(result.replyText, result.toolCalls))
         renderChatEntries()
-
-        appConfig.lastAssistantPreview = result.replyText
-        AssistantWidgetProvider.updateAllWidgets(this)
 
         setBusy(false)
         if (needsCalendarPermission) {
@@ -1204,13 +1154,6 @@ class MainActivity : Activity() {
         if (missing.isNotEmpty()) {
             requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
         }
-    }
-
-    private fun isWifiConnected(): Boolean {
-        val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        val activeNetwork = cm.activeNetwork ?: return false
-        val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
     companion object {

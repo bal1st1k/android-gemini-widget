@@ -10,7 +10,9 @@
     <string name="status_ready">Ready</string>
     <string name="status_thinking">Thinking…</string>
     <string name="status_no_key">No API key</string>
-    <string name="voice_stage_two">Voice input is planned for Stage 2. Type a command for now.</string>
+    <string name="voice_not_available">Voice input is not available on this device.</string>
+    <string name="voice_prompt">Speak a command…</string>
+    <string name="quick_ask_title">Quick Ask</string>
     <string name="welcome_text">Minimalist Gemini assistant.\nTools: wake laptop (WoL), notes, local calendar, and weather.</string>
     <string name="missing_key_hint">Open Settings to save your Gemini API key (stored in Android Keystore).</string>
     <string name="widget_prompt">Ask Gemini…</string>

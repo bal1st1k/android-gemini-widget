@@ -13,10 +13,11 @@ import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.security.SecureKeyStore
 import com.bal1st1k.geminiwidget.ui.MainActivity
+import com.bal1st1k.geminiwidget.ui.QuickAskActivity
 
 /**
- * 4x2 themed home-screen widget reflecting the selected [AssistantStyle]'s layout character
- * safely via [RemoteViews].
+ * 4x2 themed home-screen widget routing Ask/Mic taps to the floating [QuickAskActivity] overlay
+ * and response/Notes taps to [MainActivity].
  */
 class AssistantWidgetProvider : AppWidgetProvider() {
 
@@ -34,6 +35,7 @@ class AssistantWidgetProvider : AppWidgetProvider() {
         private const val REQUEST_ASK = 101
         private const val REQUEST_MIC = 102
         private const val REQUEST_NOTES = 103
+        private const val REQUEST_OPEN_CHAT = 104
 
         fun updateAllWidgets(context: Context) {
             val appContext = context.applicationContext
@@ -117,7 +119,7 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                     context.getString(R.string.missing_key_hint)
                 }
             }
-            val previewText = if (theme.style == AssistantStyle.CONSOLE) {
+            val previewText = if (theme.style == AssistantStyle.CONSOLE && !rawPreview.startsWith(">")) {
                 "> $rawPreview"
             } else {
                 rawPreview
@@ -166,12 +168,35 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             )
             views.setTextColor(R.id.widget_notes_text, theme.contrastOnAccent)
 
-            // Click actions
-            val askIntent = buildLaunchIntent(context, MainActivity.EXTRA_FOCUS_INPUT, REQUEST_ASK + appWidgetId * 10)
-            val micIntent = buildLaunchIntent(context, MainActivity.EXTRA_MIC_ACTION, REQUEST_MIC + appWidgetId * 10)
-            val notesIntent = buildLaunchIntent(context, MainActivity.EXTRA_OPEN_NOTES, REQUEST_NOTES + appWidgetId * 10)
+            // Click routing:
+            // - Ask bar -> QuickAskActivity (text mode)
+            // - Mic -> QuickAskActivity (voice mode)
+            // - Notes -> MainActivity (Notes tab)
+            // - Response preview / header -> MainActivity (Chat tab)
+            val askIntent = buildQuickAskIntent(
+                context = context,
+                startVoice = false,
+                requestCode = REQUEST_ASK + appWidgetId * 10
+            )
+            val micIntent = buildQuickAskIntent(
+                context = context,
+                startVoice = true,
+                requestCode = REQUEST_MIC + appWidgetId * 10
+            )
+            val notesIntent = buildMainActivityIntent(
+                context = context,
+                extraKey = MainActivity.EXTRA_OPEN_NOTES,
+                requestCode = REQUEST_NOTES + appWidgetId * 10
+            )
+            val openChatIntent = buildMainActivityIntent(
+                context = context,
+                extraKey = null,
+                requestCode = REQUEST_OPEN_CHAT + appWidgetId * 10
+            )
 
-            views.setOnClickPendingIntent(R.id.widget_preview_container, askIntent)
+            views.setOnClickPendingIntent(R.id.widget_root, openChatIntent)
+            views.setOnClickPendingIntent(R.id.widget_header, openChatIntent)
+            views.setOnClickPendingIntent(R.id.widget_preview_container, openChatIntent)
             views.setOnClickPendingIntent(R.id.widget_ask_btn, askIntent)
             views.setOnClickPendingIntent(R.id.widget_mic_btn, micIntent)
             views.setOnClickPendingIntent(R.id.widget_notes_btn, notesIntent)
@@ -179,16 +204,35 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
-        private fun buildLaunchIntent(
+        private fun buildQuickAskIntent(
             context: Context,
-            extraKey: String,
+            startVoice: Boolean,
+            requestCode: Int
+        ): PendingIntent {
+            val intent = Intent(context, QuickAskActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(QuickAskActivity.EXTRA_START_VOICE, startVoice)
+            }
+            return PendingIntent.getActivity(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun buildMainActivityIntent(
+            context: Context,
+            extraKey: String?,
             requestCode: Int
         ): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(extraKey, true)
+                if (extraKey != null) {
+                    putExtra(extraKey, true)
+                }
             }
             return PendingIntent.getActivity(
                 context,
