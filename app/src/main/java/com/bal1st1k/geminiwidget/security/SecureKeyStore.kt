@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.bal1st1k.geminiwidget.config.AiProvider
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -13,17 +14,20 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Encrypts and stores the Gemini API key using an AES-256-GCM key backed by AndroidKeyStore.
+ * Encrypts and stores per-provider API keys using an AES-256-GCM key backed by AndroidKeyStore.
+ * Preserves the legacy Gemini preference key so existing installs keep their stored key seamlessly.
  */
 class SecureKeyStore(context: Context) {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun saveApiKey(apiKey: String) {
+    fun saveApiKey(apiKey: String) = saveApiKey(AiProvider.GEMINI, apiKey)
+
+    fun saveApiKey(provider: AiProvider, apiKey: String) {
         val trimmed = apiKey.trim()
         if (trimmed.isEmpty()) {
-            clearApiKey()
+            clearApiKey(provider)
             return
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -36,11 +40,13 @@ class SecureKeyStore(context: Context) {
         System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
 
         val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
-        prefs.edit().putString(KEY_API_KEY_BLOB, encoded).apply()
+        prefs.edit().putString(prefKeyFor(provider), encoded).apply()
     }
 
-    fun getApiKey(): String? {
-        val encoded = prefs.getString(KEY_API_KEY_BLOB, null) ?: return null
+    fun getApiKey(): String? = getApiKey(AiProvider.GEMINI)
+
+    fun getApiKey(provider: AiProvider): String? {
+        val encoded = prefs.getString(prefKeyFor(provider), null) ?: return null
         return try {
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
             if (combined.size <= GCM_IV_LENGTH_BYTES) return null
@@ -59,11 +65,18 @@ class SecureKeyStore(context: Context) {
         }
     }
 
-    fun clearApiKey() {
-        prefs.edit().remove(KEY_API_KEY_BLOB).apply()
+    fun clearApiKey() = clearApiKey(AiProvider.GEMINI)
+
+    fun clearApiKey(provider: AiProvider) {
+        prefs.edit().remove(prefKeyFor(provider)).apply()
     }
 
-    fun hasApiKey(): Boolean = getApiKey() != null
+    fun hasApiKey(): Boolean = hasApiKey(AiProvider.GEMINI)
+
+    fun hasApiKey(provider: AiProvider): Boolean = getApiKey(provider) != null
+
+    private fun prefKeyFor(provider: AiProvider): String =
+        if (provider == AiProvider.GEMINI) KEY_API_KEY_BLOB else "$KEY_PROVIDER_PREFIX${provider.name}"
 
     private fun getExistingSecretKey(): SecretKey? {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -93,6 +106,7 @@ class SecureKeyStore(context: Context) {
         private const val KEY_ALIAS = "gemini_widget_api_key"
         private const val PREFS_NAME = "gemini_widget_secure_prefs"
         private const val KEY_API_KEY_BLOB = "encrypted_gemini_api_key"
+        private const val KEY_PROVIDER_PREFIX = "encrypted_api_key_"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_LENGTH_BYTES = 12
         private const val GCM_TAG_LENGTH_BITS = 128

@@ -55,7 +55,8 @@ class AssistantWidgetProvider : AppWidgetProvider() {
         ) {
             val appConfig = AppConfig(context)
             val theme = appConfig.themeConfig
-            val hasKey = SecureKeyStore(context).hasApiKey()
+            val provider = appConfig.selectedProvider
+            val hasKey = !provider.requiresApiKey || SecureKeyStore(context).hasApiKey(provider)
 
             val shapeRes = shapeDrawableFor(theme.style)
             val bgAlpha = (theme.safeWidgetAlphaPercent * 255) / 100
@@ -103,10 +104,10 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             }
 
             val titleText = when (theme.style) {
-                AssistantStyle.CONSOLE -> "> GEMINI_CLI"
-                AssistantStyle.AI_WEB -> "Gemini"
-                AssistantStyle.MINIMAL -> "Gemini"
-                AssistantStyle.PAPER -> "Gemini Notebook"
+                AssistantStyle.CONSOLE -> "> AI_CLI"
+                AssistantStyle.AI_WEB -> context.getString(R.string.app_name)
+                AssistantStyle.MINIMAL -> context.getString(R.string.app_name)
+                AssistantStyle.PAPER -> "AI Notebook"
             }
             val badgeText = when (theme.style) {
                 AssistantStyle.CONSOLE -> "[CONSOLE]"
@@ -127,7 +128,7 @@ class AssistantWidgetProvider : AppWidgetProvider() {
 
             val askPrompt = when (theme.style) {
                 AssistantStyle.CONSOLE -> ">_ Ask..."
-                AssistantStyle.AI_WEB -> "Message Gemini..."
+                AssistantStyle.AI_WEB -> "Message AI..."
                 AssistantStyle.MINIMAL -> "Ask anything..."
                 AssistantStyle.PAPER -> "Write an entry..."
             }

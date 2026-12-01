@@ -4,18 +4,113 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * Stores non-secret runtime settings for the assistant (model and Wake-on-LAN target).
+ * Supported AI API providers (native Gemini Interactions API + OpenAI-compatible chat/completions).
+ */
+enum class AiProvider(
+    val displayName: String,
+    val defaultModel: String,
+    val presetModels: List<String>,
+    val defaultEndpointUrl: String,
+    val requiresApiKey: Boolean = true
+) {
+    GEMINI(
+        displayName = "Gemini",
+        defaultModel = "gemini-3.8-flash",
+        presetModels = listOf(
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.6-flash",
+            "gemini-4-hydrogen",
+            "gemini-2.5-flash-lite"
+        ),
+        defaultEndpointUrl = "https://generativelanguage.googleapis.com/v1/interactions",
+        requiresApiKey = true
+    ),
+    GROQ(
+        displayName = "Groq",
+        defaultModel = "llama-3.3-70b-versatile",
+        presetModels = listOf(
+            "llama-3.3-70b-versatile",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b"
+        ),
+        defaultEndpointUrl = "https://api.groq.com/openai/v1/chat/completions",
+        requiresApiKey = true
+    ),
+    OPENROUTER(
+        displayName = "OpenRouter",
+        defaultModel = "openrouter/free",
+        presetModels = listOf(
+            "openrouter/free",
+            "meta-llama/llama-3.3-70b-instruct:free",
+            "openai/gpt-oss-120b:free",
+            "nvidia/nemotron-3-super-120b-a12b:free",
+            "qwen/qwen3-coder:free"
+        ),
+        defaultEndpointUrl = "https://openrouter.ai/api/v1/chat/completions",
+        requiresApiKey = true
+    ),
+    CUSTOM(
+        displayName = "Custom",
+        defaultModel = "local-model",
+        presetModels = emptyList(),
+        defaultEndpointUrl = "http://192.168.1.100:1234/v1/chat/completions",
+        requiresApiKey = false
+    );
+
+    companion object {
+        fun fromName(raw: String?): AiProvider {
+            if (raw.isNullOrBlank()) return GEMINI
+            return values().firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: GEMINI
+        }
+    }
+}
+
+/**
+ * Stores non-secret runtime settings for AI Assist (provider, models, WoL, weather city, theme).
  */
 class AppConfig(context: Context) {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    var model: String
-        get() = prefs.getString(KEY_MODEL, DEFAULT_MODEL)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL
+    var selectedProvider: AiProvider
+        get() = AiProvider.fromName(prefs.getString(KEY_PROVIDER, AiProvider.GEMINI.name))
         set(value) {
-            prefs.edit().putString(KEY_MODEL, value.trim().ifEmpty { DEFAULT_MODEL }).apply()
+            prefs.edit().putString(KEY_PROVIDER, value.name).apply()
         }
+
+    var model: String
+        get() = getModelForProvider(selectedProvider)
+        set(value) = setModelForProvider(selectedProvider, value)
+
+    fun getModelForProvider(provider: AiProvider): String {
+        val perProvider = prefs.getString(modelKey(provider), null)?.takeIf { it.isNotBlank() }
+        if (perProvider != null) return perProvider
+        if (provider == AiProvider.GEMINI) {
+            val legacy = prefs.getString(KEY_LEGACY_GEMINI_MODEL, null)?.takeIf { it.isNotBlank() }
+            if (legacy != null) return legacy
+        }
+        return provider.defaultModel
+    }
+
+    fun setModelForProvider(provider: AiProvider, value: String) {
+        val safe = value.trim().ifEmpty { provider.defaultModel }
+        prefs.edit().putString(modelKey(provider), safe).apply()
+    }
+
+    var customEndpointUrl: String
+        get() = prefs.getString(KEY_CUSTOM_ENDPOINT, AiProvider.CUSTOM.defaultEndpointUrl)
+            ?.takeIf { it.isNotBlank() } ?: AiProvider.CUSTOM.defaultEndpointUrl
+        set(value) {
+            prefs.edit().putString(
+                KEY_CUSTOM_ENDPOINT,
+                value.trim().ifEmpty { AiProvider.CUSTOM.defaultEndpointUrl }
+            ).apply()
+        }
+
+    fun resolvedEndpointUrl(provider: AiProvider = selectedProvider): String =
+        if (provider == AiProvider.CUSTOM) customEndpointUrl else provider.defaultEndpointUrl
 
     var laptopMac: String
         get() = prefs.getString(KEY_LAPTOP_MAC, DEFAULT_LAPTOP_MAC)
@@ -80,11 +175,15 @@ class AppConfig(context: Context) {
             prefs.edit().putString(KEY_LAST_ASSISTANT_PREVIEW, value.trim()).apply()
         }
 
+    private fun modelKey(provider: AiProvider): String = "$KEY_MODEL_PREFIX${provider.name}"
     private fun styleKey(style: AssistantStyle): String = "$KEY_THEME_PREFIX${style.name}"
 
     companion object {
         private const val PREFS_NAME = "gemini_widget_config"
-        private const val KEY_MODEL = "gemini_model"
+        private const val KEY_PROVIDER = "ai_provider"
+        private const val KEY_LEGACY_GEMINI_MODEL = "gemini_model"
+        private const val KEY_MODEL_PREFIX = "ai_model_"
+        private const val KEY_CUSTOM_ENDPOINT = "custom_endpoint_url"
         private const val KEY_LAPTOP_MAC = "laptop_mac"
         private const val KEY_WOL_BROADCAST_IP = "wol_broadcast_ip"
         private const val KEY_WOL_PORT = "wol_port"
@@ -93,7 +192,6 @@ class AppConfig(context: Context) {
         private const val KEY_THEME_PREFIX = "theme_override_"
         private const val KEY_LAST_ASSISTANT_PREVIEW = "last_assistant_preview"
 
-        const val DEFAULT_MODEL = "gemini-4-hydrogen"
         const val DEFAULT_LAPTOP_MAC = "d4:25:8b:dc:4c:cc"
         const val DEFAULT_BROADCAST_IP = "255.255.255.255"
         const val DEFAULT_WOL_PORT = 9

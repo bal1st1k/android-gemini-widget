@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gemini Widget</string>
+    <string name="app_name">AI Assist</string>
     <string name="btn_chat">Chat</string>
     <string name="btn_notes">Notes</string>
     <string name="btn_settings">Settings</string>
@@ -13,9 +13,9 @@
     <string name="voice_not_available">Voice input is not available on this device.</string>
     <string name="voice_prompt">Speak a command…</string>
     <string name="quick_ask_title">Quick Ask</string>
-    <string name="welcome_text">Minimalist Gemini assistant.\nTools: wake laptop (WoL), notes, local calendar, and weather.</string>
-    <string name="missing_key_hint">Open Settings to save your Gemini API key (stored in Android Keystore).</string>
-    <string name="widget_prompt">Ask Gemini…</string>
+    <string name="welcome_text">Minimalist AI Assist.\nTools: wake laptop (WoL), notes, local calendar, class schedule, and weather.</string>
+    <string name="missing_key_hint">Open Settings to save an API key (Gemini, Groq, OpenRouter, or Custom).</string>
+    <string name="widget_prompt">Ask AI…</string>
     <string name="widget_ask">Ask…</string>
     <string name="widget_empty_preview">Ready — tap Ask to send a command.</string>
 
@@ -29,12 +29,12 @@
     <string name="label_widget_alpha">Widget opacity</string>
     <string name="btn_reset_style">Reset style defaults</string>
     <string name="label_preview">Live preview</string>
-    <string name="label_api_key">Gemini API key</string>
+    <string name="label_api_key">API key</string>
     <string name="hint_api_key">Paste a new key (leave blank to keep current)</string>
     <string name="key_status_present">Status: key stored in Android Keystore</string>
-    <string name="key_status_missing">Status: no API key saved</string>
+    <string name="key_status_missing">Status: no API key saved for this provider</string>
     <string name="btn_clear_key">Clear key</string>
-    <string name="label_model">Gemini model</string>
+    <string name="label_model">Model ID</string>
     <string name="label_mac">Laptop MAC address</string>
     <string name="label_broadcast">Broadcast IP</string>
     <string name="label_port">WoL UDP port</string>

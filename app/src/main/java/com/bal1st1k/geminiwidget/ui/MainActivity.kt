@@ -27,7 +27,6 @@ import com.bal1st1k.geminiwidget.gemini.AssistantRunner
 import com.bal1st1k.geminiwidget.gemini.AssistantTurnResult
 import com.bal1st1k.geminiwidget.gemini.ToolCallLog
 import com.bal1st1k.geminiwidget.notes.NoteRepository
-import com.bal1st1k.geminiwidget.security.SecureKeyStore
 import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
 import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
 import java.text.SimpleDateFormat
@@ -52,7 +51,6 @@ class MainActivity : Activity() {
 
     private lateinit var assistantRunner: AssistantRunner
     private lateinit var appConfig: AppConfig
-    private lateinit var secureKeyStore: SecureKeyStore
     private lateinit var noteRepository: NoteRepository
 
     private lateinit var rootView: View
@@ -95,7 +93,6 @@ class MainActivity : Activity() {
 
         assistantRunner = AssistantRunner.getInstance(this)
         appConfig = assistantRunner.appConfig
-        secureKeyStore = SecureKeyStore(this)
         noteRepository = assistantRunner.noteRepository
 
         headerLayout = findViewById(R.id.layout_header)
@@ -213,7 +210,7 @@ class MainActivity : Activity() {
 
         when (theme.style) {
             AssistantStyle.CONSOLE -> {
-                titleView.text = "gemini@device:~$"
+                titleView.text = "ai@device:~$"
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 titleView.setTextColor(theme.accentColor)
                 titleView.setTypeface(tf, Typeface.BOLD)
@@ -264,7 +261,7 @@ class MainActivity : Activity() {
             }
 
             AssistantStyle.MINIMAL -> {
-                titleView.text = "Gemini"
+                titleView.text = getString(R.string.app_name)
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 ThemeApplier.styleText(titleView, theme, bold = false)
 
@@ -283,7 +280,7 @@ class MainActivity : Activity() {
             }
 
             AssistantStyle.PAPER -> {
-                titleView.text = "Gemini Notebook"
+                titleView.text = "AI Notebook"
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 ThemeApplier.styleText(titleView, theme, bold = true)
 
@@ -390,7 +387,7 @@ class MainActivity : Activity() {
                 )
 
                 inputPrefixView.visibility = View.GONE
-                commandInput.hint = "Message Gemini..."
+                commandInput.hint = "Message AI..."
                 micButton.text = getString(R.string.btn_mic)
                 ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
 
@@ -502,7 +499,7 @@ class MainActivity : Activity() {
 
         if (!assistantRunner.hasApiKey()) {
             hasLastError = true
-            lastErrorMessage = AssistantRunner.MISSING_KEY_MESSAGE
+            lastErrorMessage = AssistantRunner.missingKeyMessage(appConfig.selectedProvider)
             chatEntries.add(ChatEntry.User(command))
             chatEntries.add(ChatEntry.Error(lastErrorMessage))
             updateStatusText()
@@ -561,7 +558,7 @@ class MainActivity : Activity() {
 
     private fun updateStatusText() {
         val theme = appConfig.themeConfig
-        val hasKey = secureKeyStore.hasApiKey()
+        val hasKey = assistantRunner.hasApiKey()
 
         when (theme.style) {
             AssistantStyle.AI_WEB, AssistantStyle.MINIMAL -> {
@@ -627,7 +624,7 @@ class MainActivity : Activity() {
 
     private fun buildEmptyStateView(theme: ThemeConfig): View {
         val tf = ThemeApplier.typefaceFor(theme.style)
-        val hasKey = secureKeyStore.hasApiKey()
+        val hasKey = assistantRunner.hasApiKey()
 
         return when (theme.style) {
             AssistantStyle.CONSOLE -> {
@@ -636,14 +633,14 @@ class MainActivity : Activity() {
                     setPadding(0, ThemeApplier.dpToPx(context, 8f), 0, ThemeApplier.dpToPx(context, 8f))
 
                     addView(TextView(context).apply {
-                        text = if (hasKey) "GEMINI_CLI // READY" else "GEMINI_CLI // API_KEY_MISSING"
+                        text = if (hasKey) "AI_CLI // READY" else "AI_CLI // API_KEY_MISSING"
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                         setTextColor(if (hasKey) theme.accentColor else theme.errorColor)
                         setTypeface(tf, Typeface.BOLD)
                         setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
                     })
                     addView(TextView(context).apply {
-                        text = "[tools] wake_laptop, save_note, get_weather, create_calendar_event, get_calendar_events"
+                        text = "[tools] wake_laptop, save_note, get_notes, delete_note, get_weather, create_calendar_event, get_calendar_events, save_class_schedule, get_class_schedule, toggle_schedule_reminders, schedule_notification"
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                         setTextColor(theme.secondaryTextColor)
                         typeface = tf
@@ -651,7 +648,7 @@ class MainActivity : Activity() {
                     })
                     if (!hasKey) {
                         addView(TextView(context).apply {
-                            text = "[hint] Tap [cfg] to store your Gemini API key."
+                            text = "[hint] Tap [cfg] to configure provider & API key."
                             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                             setTextColor(theme.hintTextColor)
                             typeface = tf
@@ -915,7 +912,7 @@ class MainActivity : Activity() {
                     setPadding(0, ThemeApplier.dpToPx(context, 2f), 0, ThemeApplier.dpToPx(context, 4f))
 
                     addView(TextView(this@MainActivity).apply {
-                        text = "Gemini"
+                        text = "AI"
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                         setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
                         ThemeApplier.styleText(this, theme, secondary = true, bold = true)
@@ -1072,7 +1069,7 @@ class MainActivity : Activity() {
 
         if (notes.isEmpty()) {
             val emptyText = TextView(this).apply {
-                text = "No notes yet. Ask Gemini to save a note without a date or time."
+                text = "No notes yet. Ask AI Assist to save a note without a date or time."
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setPadding(0, ThemeApplier.dpToPx(context, 24f), 0, 0)
                 ThemeApplier.styleText(this, theme, secondary = true)

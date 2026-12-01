@@ -151,8 +151,8 @@ class QuickAskActivity : Activity() {
         )
 
         titleView.text = when (theme.style) {
-            AssistantStyle.CONSOLE -> "> GEMINI_CLI // QUICK_ASK"
-            AssistantStyle.AI_WEB -> "Ask Gemini"
+            AssistantStyle.CONSOLE -> "> AI_CLI // QUICK_ASK"
+            AssistantStyle.AI_WEB -> "Ask AI"
             AssistantStyle.MINIMAL -> "Quick Ask"
             AssistantStyle.PAPER -> "Quick Entry"
         }
@@ -203,7 +203,7 @@ class QuickAskActivity : Activity() {
                     strokeColor = theme.borderColor
                 )
                 prefixView.visibility = View.GONE
-                commandInput.hint = "Message Gemini..."
+                commandInput.hint = "Message AI..."
                 micButton.text = getString(R.string.btn_mic)
                 ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
                 sendButton.text = "↑"

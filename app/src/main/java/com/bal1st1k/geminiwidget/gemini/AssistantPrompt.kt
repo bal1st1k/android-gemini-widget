@@ -20,7 +20,7 @@ object AssistantPrompt {
         val isoNow = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
         return """
-            You are Gemini Widget, a minimalist Android command assistant.
+            You are AI Assist, a minimalist Android command assistant.
             Your job is to interpret user commands, invoke the matching tool via function calling, and report the outcome concisely in plain text (no Markdown formatting) in the same language as the user's message.
 
             Current device date and time context:

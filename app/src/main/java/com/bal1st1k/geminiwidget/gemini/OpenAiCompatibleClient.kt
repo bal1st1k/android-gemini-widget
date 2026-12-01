@@ -1,0 +1,202 @@
+package com.bal1st1k.geminiwidget.gemini
+
+import com.bal1st1k.geminiwidget.tools.ToolRegistry
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * Zero-dependency OpenAI-compatible `/chat/completions` client supporting Groq, OpenRouter,
+ * and custom OpenAI-compatible endpoints with multi-turn `tool_calls` function calling.
+ */
+class OpenAiCompatibleClient(
+    private val transport: HttpTransport = UrlConnectionHttpTransport()
+) {
+
+    fun sendCommand(
+        endpoint: String,
+        apiKey: String?,
+        model: String,
+        userText: String,
+        systemInstruction: String,
+        toolRegistry: ToolRegistry,
+        maxToolRounds: Int = 5
+    ): AssistantTurnResult {
+        require(endpoint.isNotBlank()) { "Endpoint URL is not set" }
+        require(model.isNotBlank()) { "Model ID is not set" }
+        require(userText.isNotBlank()) { "Empty command" }
+
+        val headers = buildMap {
+            put("Content-Type", "application/json")
+            if (!apiKey.isNullOrBlank()) {
+                put("Authorization", "Bearer ${apiKey.trim()}")
+            }
+            if (endpoint.contains("openrouter.ai", ignoreCase = true)) {
+                put("X-Title", "AI Assist")
+            }
+        }
+
+        val toolsJson = toolRegistry.toOpenAiToolsJsonArray()
+        val messages = JSONArray().apply {
+            put(JSONObject().put("role", "system").put("content", systemInstruction))
+            put(JSONObject().put("role", "user").put("content", userText.trim()))
+        }
+        val toolCallLogs = mutableListOf<ToolCallLog>()
+        var lastId: String? = null
+
+        for (round in 0 until maxToolRounds) {
+            val payload = JSONObject().apply {
+                put("model", model.trim())
+                put("messages", messages)
+                if (toolsJson.length() > 0) {
+                    put("tools", toolsJson)
+                    put("tool_choice", "auto")
+                }
+            }
+
+            val responseJson = postChatCompletion(endpoint.trim(), headers, payload)
+            lastId = responseJson.optString("id", "").ifBlank { lastId }
+
+            val choices = responseJson.optJSONArray("choices")
+            if (choices == null || choices.length() == 0) {
+                throw GeminiApiException(200, "Missing 'choices' in chat completion response.")
+            }
+
+            val messageObj = choices.getJSONObject(0).optJSONObject("message")
+                ?: throw GeminiApiException(200, "Missing 'message' in chat completion response.")
+
+            val toolCalls = messageObj.optJSONArray("tool_calls")
+            if (toolCalls == null || toolCalls.length() == 0) {
+                val reply = extractContentText(messageObj).ifBlank { "Done." }
+                return AssistantTurnResult(
+                    replyText = reply,
+                    toolCalls = toolCallLogs,
+                    interactionId = lastId
+                )
+            }
+
+            messages.put(messageObj)
+
+            for (i in 0 until toolCalls.length()) {
+                val callObj = toolCalls.optJSONObject(i) ?: continue
+                val callId = callObj.optString("id", "call_${round}_$i")
+                val fnObj = callObj.optJSONObject("function") ?: continue
+                val fnName = fnObj.optString("name", "")
+                if (fnName.isBlank()) continue
+
+                val argsJson = parseArguments(fnObj.opt("arguments"))
+                val startNs = System.nanoTime()
+                val execResult = toolRegistry.execute(fnName, argsJson)
+                val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+
+                toolCallLogs.add(
+                    ToolCallLog(
+                        name = fnName,
+                        ok = execResult.ok,
+                        summary = execResult.displaySummary,
+                        durationMs = durationMs
+                    )
+                )
+
+                messages.put(
+                    JSONObject().apply {
+                        put("role", "tool")
+                        put("tool_call_id", callId)
+                        put("content", execResult.payload.toString())
+                    }
+                )
+            }
+        }
+
+        // Final request without forcing more tool rounds if loop reached maxToolRounds
+        val finalPayload = JSONObject().apply {
+            put("model", model.trim())
+            put("messages", messages)
+        }
+        val finalJson = postChatCompletion(endpoint.trim(), headers, finalPayload)
+        val finalMsg = finalJson.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+        val finalReply = finalMsg?.let { extractContentText(it) }.orEmpty()
+            .ifBlank { "Exceeded max tool-calling rounds." }
+
+        return AssistantTurnResult(
+            replyText = finalReply,
+            toolCalls = toolCallLogs,
+            interactionId = lastId
+        )
+    }
+
+    private fun postChatCompletion(
+        endpoint: String,
+        headers: Map<String, String>,
+        payload: JSONObject
+    ): JSONObject {
+        val response = transport.postJson(
+            url = endpoint,
+            headers = headers,
+            body = payload.toString()
+        )
+        if (response.statusCode !in 200..299) {
+            throw GeminiApiException(
+                statusCode = response.statusCode,
+                message = parseErrorMessage(response.statusCode, response.body)
+            )
+        }
+        return try {
+            JSONObject(response.body)
+        } catch (e: JSONException) {
+            throw GeminiApiException(
+                statusCode = response.statusCode,
+                message = "Invalid JSON from AI API: ${e.message}"
+            )
+        }
+    }
+
+    private fun parseArguments(raw: Any?): JSONObject {
+        return when (raw) {
+            is JSONObject -> raw
+            is String -> {
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty()) JSONObject() else try {
+                    JSONObject(trimmed)
+                } catch (_: JSONException) {
+                    JSONObject()
+                }
+            }
+            else -> JSONObject()
+        }
+    }
+
+    private fun extractContentText(messageObj: JSONObject): String {
+        val raw = messageObj.opt("content")
+        return when (raw) {
+            is String -> raw.trim()
+            is JSONArray -> {
+                val sb = StringBuilder()
+                for (i in 0 until raw.length()) {
+                    val part = raw.optJSONObject(i) ?: continue
+                    val text = part.optString("text", "")
+                    if (text.isNotEmpty()) {
+                        if (sb.isNotEmpty()) sb.append('\n')
+                        sb.append(text)
+                    }
+                }
+                sb.toString().trim()
+            }
+            else -> ""
+        }
+    }
+
+    private fun parseErrorMessage(statusCode: Int, body: String): String {
+        if (body.isBlank()) return "HTTP $statusCode"
+        return try {
+            val json = JSONObject(body)
+            val errObj = json.optJSONObject("error")
+            val msg = errObj?.optString("message", "").orEmpty().ifBlank {
+                json.optString("message", "")
+            }
+            if (msg.isNotBlank()) "HTTP $statusCode: $msg" else "HTTP $statusCode: ${body.take(240)}"
+        } catch (_: JSONException) {
+            "HTTP $statusCode: ${body.take(240)}"
+        }
+    }
+}

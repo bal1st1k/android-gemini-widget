@@ -14,10 +14,12 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import com.bal1st1k.geminiwidget.R
+import com.bal1st1k.geminiwidget.config.AiProvider
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.config.ThemeConfig
@@ -29,22 +31,33 @@ import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
 import java.io.File
 
 /**
- * Settings form with pinned header Save button, auto-applied live Appearance customization,
- * and style-accurate layout preview.
+ * Tabbed settings form (AI & Keys, Appearance, Tools, Schedule) with pinned header Save,
+ * multi-provider model presets, free API keys guide, and live Appearance preview.
  */
 class SettingsActivity : Activity() {
 
+    private enum class SettingsTab { AI_KEYS, APPEARANCE, TOOLS, SCHEDULE }
+
     private lateinit var appConfig: AppConfig
     private lateinit var secureKeyStore: SecureKeyStore
+    private lateinit var scheduleRepository: JsonScheduleRepository
 
+    private lateinit var scrollSettings: ScrollView
+    private lateinit var tabButtons: Map<SettingsTab, Button>
+    private lateinit var tabPanels: Map<SettingsTab, View>
+
+    // AI & Keys tab
+    private lateinit var providerButtons: Map<AiProvider, Button>
+    private lateinit var customEndpointLayout: View
+    private lateinit var customEndpointInput: EditText
+    private lateinit var modelPresetsLayout: LinearLayout
+    private lateinit var modelInput: EditText
+    private lateinit var apiKeyLabel: TextView
     private lateinit var keyStatusView: TextView
     private lateinit var apiKeyInput: EditText
-    private lateinit var modelInput: EditText
-    private lateinit var macInput: EditText
-    private lateinit var broadcastInput: EditText
-    private lateinit var portInput: EditText
-    private lateinit var defaultCityInput: EditText
+    private var draftProvider: AiProvider = AiProvider.GEMINI
 
+    // Appearance tab
     private lateinit var styleButtons: Map<AssistantStyle, Button>
     private lateinit var swatchBg: View
     private lateinit var swatchSurface: View
@@ -56,15 +69,20 @@ class SettingsActivity : Activity() {
     private lateinit var hexAccent: TextView
     private lateinit var widgetAlphaLabel: TextView
     private lateinit var widgetAlphaSeek: SeekBar
-
     private lateinit var previewBg: LinearLayout
     private lateinit var draftTheme: ThemeConfig
 
+    // Tools tab
+    private lateinit var macInput: EditText
+    private lateinit var broadcastInput: EditText
+    private lateinit var portInput: EditText
+    private lateinit var defaultCityInput: EditText
+
+    // Schedule tab
     private lateinit var notificationsStatusView: TextView
     private lateinit var allowAlarmsButton: Button
     private lateinit var scheduleRemindersCheck: CheckBox
     private lateinit var scheduleMinutesInput: EditText
-    private lateinit var scheduleRepository: JsonScheduleRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,14 +92,35 @@ class SettingsActivity : Activity() {
 
         appConfig = AppConfig(this)
         secureKeyStore = SecureKeyStore(this)
+        scheduleRepository = JsonScheduleRepository(File(applicationContext.filesDir, "schedule.json"))
 
+        scrollSettings = findViewById(R.id.scroll_settings)
+        tabButtons = mapOf(
+            SettingsTab.AI_KEYS to findViewById(R.id.tab_ai_keys),
+            SettingsTab.APPEARANCE to findViewById(R.id.tab_appearance),
+            SettingsTab.TOOLS to findViewById(R.id.tab_tools),
+            SettingsTab.SCHEDULE to findViewById(R.id.tab_schedule)
+        )
+        tabPanels = mapOf(
+            SettingsTab.AI_KEYS to findViewById(R.id.panel_ai_keys),
+            SettingsTab.APPEARANCE to findViewById(R.id.panel_appearance),
+            SettingsTab.TOOLS to findViewById(R.id.panel_tools),
+            SettingsTab.SCHEDULE to findViewById(R.id.panel_schedule)
+        )
+
+        providerButtons = mapOf(
+            AiProvider.GEMINI to findViewById(R.id.btn_provider_gemini),
+            AiProvider.GROQ to findViewById(R.id.btn_provider_groq),
+            AiProvider.OPENROUTER to findViewById(R.id.btn_provider_openrouter),
+            AiProvider.CUSTOM to findViewById(R.id.btn_provider_custom)
+        )
+        customEndpointLayout = findViewById(R.id.layout_custom_endpoint)
+        customEndpointInput = findViewById(R.id.edit_custom_endpoint)
+        modelPresetsLayout = findViewById(R.id.layout_model_presets)
+        modelInput = findViewById(R.id.edit_model)
+        apiKeyLabel = findViewById(R.id.txt_api_key_label)
         keyStatusView = findViewById(R.id.txt_key_status)
         apiKeyInput = findViewById(R.id.edit_api_key)
-        modelInput = findViewById(R.id.edit_model)
-        macInput = findViewById(R.id.edit_mac)
-        broadcastInput = findViewById(R.id.edit_broadcast)
-        portInput = findViewById(R.id.edit_port)
-        defaultCityInput = findViewById(R.id.edit_default_city)
 
         styleButtons = mapOf(
             AssistantStyle.CONSOLE to findViewById(R.id.btn_style_console),
@@ -89,7 +128,6 @@ class SettingsActivity : Activity() {
             AssistantStyle.MINIMAL to findViewById(R.id.btn_style_minimal),
             AssistantStyle.PAPER to findViewById(R.id.btn_style_paper)
         )
-
         swatchBg = findViewById(R.id.swatch_bg)
         swatchSurface = findViewById(R.id.swatch_surface)
         swatchText = findViewById(R.id.swatch_text)
@@ -102,20 +140,36 @@ class SettingsActivity : Activity() {
         widgetAlphaSeek = findViewById(R.id.seek_widget_alpha)
         previewBg = findViewById(R.id.layout_preview_bg)
 
-        scheduleRepository = JsonScheduleRepository(File(applicationContext.filesDir, "schedule.json"))
+        macInput = findViewById(R.id.edit_mac)
+        broadcastInput = findViewById(R.id.edit_broadcast)
+        portInput = findViewById(R.id.edit_port)
+        defaultCityInput = findViewById(R.id.edit_default_city)
+
         notificationsStatusView = findViewById(R.id.txt_notifications_status)
         allowAlarmsButton = findViewById(R.id.btn_allow_alarms)
         scheduleRemindersCheck = findViewById(R.id.check_schedule_reminders)
         scheduleMinutesInput = findViewById(R.id.edit_schedule_minutes)
-        allowAlarmsButton.setOnClickListener { openNotificationOrAlarmSettings() }
 
         findViewById<Button>(R.id.btn_back).setOnClickListener { finish() }
-        findViewById<Button>(R.id.btn_clear_key).setOnClickListener {
-            secureKeyStore.clearApiKey()
-            refreshKeyStatus()
-            Toast.makeText(this, "API key cleared", Toast.LENGTH_SHORT).show()
-        }
         findViewById<Button>(R.id.btn_save).setOnClickListener { saveSettings() }
+
+        for ((tab, button) in tabButtons) {
+            button.setOnClickListener { switchTab(tab) }
+        }
+
+        for ((provider, button) in providerButtons) {
+            button.setOnClickListener { selectProvider(provider) }
+        }
+
+        findViewById<Button>(R.id.btn_clear_key).setOnClickListener {
+            secureKeyStore.clearApiKey(draftProvider)
+            refreshKeyStatus()
+            Toast.makeText(this, "${draftProvider.displayName} API key cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<View>(R.id.link_key_gemini).setOnClickListener { openUrl("https://aistudio.google.com/apikey") }
+        findViewById<View>(R.id.link_key_groq).setOnClickListener { openUrl("https://console.groq.com/keys") }
+        findViewById<View>(R.id.link_key_openrouter).setOnClickListener { openUrl("https://openrouter.ai/keys") }
 
         for ((style, button) in styleButtons) {
             button.setOnClickListener {
@@ -175,12 +229,156 @@ class SettingsActivity : Activity() {
             Toast.makeText(this, "${draftTheme.style.displayName} defaults restored", Toast.LENGTH_SHORT).show()
         }
 
+        allowAlarmsButton.setOnClickListener { openNotificationOrAlarmSettings() }
+
         loadValues()
+        switchTab(SettingsTab.AI_KEYS)
     }
 
     override fun onResume() {
         super.onResume()
         refreshNotificationsStatus()
+    }
+
+    private fun switchTab(selected: SettingsTab) {
+        for ((tab, button) in tabButtons) {
+            val active = tab == selected
+            if (active) {
+                button.setBackgroundResource(R.drawable.bg_button_primary)
+                button.setTextColor(getColor(R.color.accent_text))
+                button.setTypeface(null, Typeface.BOLD)
+            } else {
+                button.setBackgroundResource(R.drawable.bg_button_ghost)
+                button.setTextColor(getColor(R.color.text_primary))
+                button.setTypeface(null, Typeface.NORMAL)
+            }
+        }
+        for ((tab, panel) in tabPanels) {
+            panel.visibility = if (tab == selected) View.VISIBLE else View.GONE
+        }
+        scrollSettings.scrollTo(0, 0)
+    }
+
+    private fun selectProvider(provider: AiProvider) {
+        // Persist in-progress model/key/endpoint for the previous provider before switching
+        saveProviderFieldsToConfig(draftProvider)
+        draftProvider = provider
+        appConfig.selectedProvider = provider
+        refreshProviderUi()
+        AssistantWidgetProvider.updateAllWidgets(this)
+    }
+
+    private fun saveProviderFieldsToConfig(provider: AiProvider) {
+        if (::modelInput.isInitialized) {
+            val enteredModel = modelInput.text.toString().trim()
+            if (enteredModel.isNotEmpty()) {
+                appConfig.setModelForProvider(provider, enteredModel)
+            }
+        }
+        if (provider == AiProvider.CUSTOM && ::customEndpointInput.isInitialized) {
+            val endpoint = customEndpointInput.text.toString().trim()
+            if (endpoint.isNotEmpty()) {
+                appConfig.customEndpointUrl = endpoint
+            }
+        }
+        if (::apiKeyInput.isInitialized) {
+            val newKey = apiKeyInput.text.toString().trim()
+            if (newKey.isNotEmpty()) {
+                secureKeyStore.saveApiKey(provider, newKey)
+                apiKeyInput.setText("")
+            }
+        }
+    }
+
+    private fun refreshProviderUi() {
+        for ((provider, button) in providerButtons) {
+            val selected = provider == draftProvider
+            if (selected) {
+                button.setBackgroundResource(R.drawable.bg_button_primary)
+                button.setTextColor(getColor(R.color.accent_text))
+                button.setTypeface(null, Typeface.BOLD)
+            } else {
+                button.setBackgroundResource(R.drawable.bg_button_ghost)
+                button.setTextColor(getColor(R.color.text_primary))
+                button.setTypeface(null, Typeface.NORMAL)
+            }
+        }
+
+        customEndpointLayout.visibility = if (draftProvider == AiProvider.CUSTOM) View.VISIBLE else View.GONE
+        customEndpointInput.setText(appConfig.customEndpointUrl)
+
+        val currentModel = appConfig.getModelForProvider(draftProvider)
+        modelInput.setText(currentModel)
+        renderModelPresets(draftProvider, currentModel)
+
+        apiKeyLabel.text = "${draftProvider.displayName} API key"
+        apiKeyInput.setText("")
+        refreshKeyStatus()
+    }
+
+    private fun renderModelPresets(provider: AiProvider, selectedModel: String) {
+        modelPresetsLayout.removeAllViews()
+        if (provider.presetModels.isEmpty()) {
+            modelPresetsLayout.visibility = View.GONE
+            return
+        }
+        modelPresetsLayout.visibility = View.VISIBLE
+
+        val dp4 = ThemeApplier.dpToPx(this, 4f)
+        val dp8 = ThemeApplier.dpToPx(this, 8f)
+        for (pair in provider.presetModels.chunked(2)) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp4 }
+            }
+            for (preset in pair) {
+                val isSelected = preset == selectedModel
+                val chip = Button(this).apply {
+                    text = preset
+                    isAllCaps = false
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setPadding(dp8, dp4, dp8, dp4)
+                    minHeight = 0
+                    minimumHeight = 0
+                    stateListAnimator = null
+                    layoutParams = LinearLayout.LayoutParams(0, ThemeApplier.dpToPx(context, 34f), 1f).apply {
+                        setMargins(dp4 / 2, 0, dp4 / 2, 0)
+                    }
+                    if (isSelected) {
+                        setBackgroundResource(R.drawable.bg_button_primary)
+                        setTextColor(getColor(R.color.accent_text))
+                        setTypeface(null, Typeface.BOLD)
+                    } else {
+                        setBackgroundResource(R.drawable.bg_button_ghost)
+                        setTextColor(getColor(R.color.text_primary))
+                        setTypeface(null, Typeface.NORMAL)
+                    }
+                    setOnClickListener {
+                        modelInput.setText(preset)
+                        appConfig.setModelForProvider(provider, preset)
+                        renderModelPresets(provider, preset)
+                    }
+                }
+                row.addView(chip)
+            }
+            if (pair.size == 1) {
+                row.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+            }
+            modelPresetsLayout.addView(row)
+        }
+    }
+
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No browser found to open $url", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun persistAppearanceLive() {
@@ -189,16 +387,19 @@ class SettingsActivity : Activity() {
     }
 
     private fun loadValues() {
-        refreshKeyStatus()
-        modelInput.setText(appConfig.model)
+        draftProvider = appConfig.selectedProvider
+        refreshProviderUi()
+
         macInput.setText(appConfig.laptopMac)
         broadcastInput.setText(appConfig.wolBroadcastIp)
         portInput.setText(appConfig.wolPort.toString())
         defaultCityInput.setText(appConfig.defaultCity)
+
         val scheduleConfig = scheduleRepository.loadConfig()
         scheduleRemindersCheck.isChecked = scheduleConfig.enabled
         scheduleMinutesInput.setText(scheduleConfig.remindMinutesBefore.toString())
         refreshNotificationsStatus()
+
         draftTheme = appConfig.themeConfig
         refreshAppearanceUi()
     }
@@ -294,7 +495,7 @@ class SettingsActivity : Activity() {
 
         when (t.style) {
             AssistantStyle.CONSOLE -> {
-                previewBg.addView(previewLabel("gemini@device:~$   [ chat ]  [ notes ]", 11f, t.secondaryTextColor, tf))
+                previewBg.addView(previewLabel("ai@device:~$   [ chat ]  [ notes ]", 11f, t.secondaryTextColor, tf))
                 previewBg.addView(previewDivider(t.borderColor, dp4, dp6))
                 previewBg.addView(previewLabel("> Weather in Kyiv?", 12f, t.accentColor, tf, bold = true))
                 previewBg.addView(previewLabel("[OK] get_weather · 180ms", 11f, t.accentColor, tf))
@@ -317,7 +518,7 @@ class SettingsActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, 0, 0, dp8)
                 }
-                topRow.addView(previewLabel("Gemini Widget", 12f, t.textColor, tf, bold = true).apply {
+                topRow.addView(previewLabel("AI Assist", 12f, t.textColor, tf, bold = true).apply {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 val segPill = TextView(this).apply {
@@ -347,7 +548,7 @@ class SettingsActivity : Activity() {
                 userRow.addView(bubble)
                 previewBg.addView(userRow)
 
-                previewBg.addView(previewLabel("Gemini", 11f, t.secondaryTextColor, tf, bold = true, bottomPad = dp4))
+                previewBg.addView(previewLabel("AI", 11f, t.secondaryTextColor, tf, bold = true, bottomPad = dp4))
                 val toolChip = TextView(this).apply {
                     text = "get_weather · Kyiv: 4°C"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
@@ -373,7 +574,7 @@ class SettingsActivity : Activity() {
                     setPadding(dp12, dp6, dp6, dp6)
                     background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.surfaceColor, t.borderColor, 22f, 1f)
                 }
-                pillBar.addView(previewLabel("Message Gemini...", 12f, t.hintTextColor, tf).apply {
+                pillBar.addView(previewLabel("Message AI...", 12f, t.hintTextColor, tf).apply {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 val sendDot = TextView(this).apply {
@@ -419,7 +620,7 @@ class SettingsActivity : Activity() {
             }
 
             AssistantStyle.PAPER -> {
-                previewBg.addView(previewLabel("Gemini Notebook · ${t.safeWidgetAlphaPercent}%", 12f, t.textColor, tf, bold = true))
+                previewBg.addView(previewLabel("AI Notebook · ${t.safeWidgetAlphaPercent}%", 12f, t.textColor, tf, bold = true))
                 previewBg.addView(previewDivider(t.textColor, dp4, dp8, heightDp = 1.5f))
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -488,7 +689,7 @@ class SettingsActivity : Activity() {
 
     private fun refreshKeyStatus() {
         keyStatusView.setText(
-            if (secureKeyStore.hasApiKey()) {
+            if (secureKeyStore.hasApiKey(draftProvider)) {
                 R.string.key_status_present
             } else {
                 R.string.key_status_missing
@@ -501,23 +702,21 @@ class SettingsActivity : Activity() {
         try {
             WakeOnLan.parseMac(mac)
         } catch (_: IllegalArgumentException) {
+            switchTab(SettingsTab.TOOLS)
             Toast.makeText(this, "Invalid MAC address", Toast.LENGTH_SHORT).show()
             return
         }
 
         val port = portInput.text.toString().trim().toIntOrNull()
         if (port == null || port !in 1..65535) {
+            switchTab(SettingsTab.TOOLS)
             Toast.makeText(this, "Port must be between 1 and 65535", Toast.LENGTH_SHORT).show()
             return
         }
 
-        val newApiKey = apiKeyInput.text.toString().trim()
-        if (newApiKey.isNotEmpty()) {
-            secureKeyStore.saveApiKey(newApiKey)
-            apiKeyInput.setText("")
-        }
+        appConfig.selectedProvider = draftProvider
+        saveProviderFieldsToConfig(draftProvider)
 
-        appConfig.model = modelInput.text.toString()
         appConfig.laptopMac = mac
         appConfig.wolBroadcastIp = broadcastInput.text.toString()
         appConfig.wolPort = port

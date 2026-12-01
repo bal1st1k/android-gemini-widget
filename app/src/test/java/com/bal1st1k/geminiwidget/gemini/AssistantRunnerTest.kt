@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.gemini
 
+import com.bal1st1k.geminiwidget.config.AiProvider
 import com.bal1st1k.geminiwidget.notes.LocalNoteRepository
 import com.bal1st1k.geminiwidget.tools.SaveNoteTool
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
@@ -31,6 +32,7 @@ class AssistantRunnerTest {
 
     private fun buildRunner(
         transport: HttpTransport,
+        provider: AiProvider = AiProvider.GEMINI,
         apiKey: String? = "test-key",
         previewHistory: MutableList<String> = mutableListOf(),
         refreshCount: IntArray = intArrayOf(0)
@@ -40,8 +42,11 @@ class AssistantRunnerTest {
             noteRepository = repo,
             toolRegistry = ToolRegistry(listOf(SaveNoteTool(repo))),
             geminiClient = GeminiInteractionsClient(transport),
+            openAiClient = OpenAiCompatibleClient(transport),
+            providerSelector = { provider },
+            endpointProvider = { it.defaultEndpointUrl },
             apiKeyProvider = { apiKey },
-            modelProvider = { "gemini-4-hydrogen" },
+            modelProvider = { it.defaultModel },
             previewWriter = { preview -> previewHistory.add(preview) },
             systemInstructionProvider = { "Test instruction" },
             executor = DirectExecutorService(),
@@ -50,7 +55,7 @@ class AssistantRunnerTest {
         )
     }
 
-    private fun textResponse(id: String, text: String): HttpResponse = HttpResponse(
+    private fun geminiTextResponse(id: String, text: String): HttpResponse = HttpResponse(
         200,
         JSONObject().apply {
             put("id", id)
@@ -75,13 +80,29 @@ class AssistantRunnerTest {
         }.toString()
     )
 
+    private fun openAiTextResponse(id: String, text: String): HttpResponse = HttpResponse(
+        200,
+        JSONObject().apply {
+            put("id", id)
+            put(
+                "choices",
+                JSONArray().put(
+                    JSONObject().put(
+                        "message",
+                        JSONObject().put("role", "assistant").put("content", text)
+                    )
+                )
+            )
+        }.toString()
+    )
+
     @Test
     fun runQuickAskInBackground_setsThinkingThenFinalReplyAndRefreshesWidgetTwice() {
         val previewHistory = mutableListOf<String>()
         val refreshCount = intArrayOf(0)
         val transport = object : HttpTransport {
             override fun postJson(url: String, headers: Map<String, String>, body: String): HttpResponse {
-                return textResponse("int_qa_1", "Kyiv is 5°C and clear.")
+                return geminiTextResponse("int_qa_1", "Kyiv is 5°C and clear.")
             }
         }
 
@@ -107,7 +128,7 @@ class AssistantRunnerTest {
         val runner = buildRunner(transport, apiKey = null, previewHistory = previewHistory, refreshCount = refreshCount)
         runner.runQuickAskInBackground("Hello")
 
-        assertEquals(listOf(AssistantRunner.MISSING_KEY_MESSAGE), previewHistory)
+        assertEquals(listOf(AssistantRunner.missingKeyMessage(AiProvider.GEMINI)), previewHistory)
         assertEquals(1, refreshCount[0])
     }
 
@@ -132,28 +153,36 @@ class AssistantRunnerTest {
     }
 
     @Test
-    fun runCommandAsync_invokesOnSuccessAndUpdatesPreview() {
+    fun runCommandAsync_invokesOnSuccessAndDispatchesGroqToOpenAiClient() {
         val previewHistory = mutableListOf<String>()
         val refreshCount = intArrayOf(0)
+        var capturedUrl: String? = null
         val transport = object : HttpTransport {
             override fun postJson(url: String, headers: Map<String, String>, body: String): HttpResponse {
-                return textResponse("int_cmd_1", "Saved note.")
+                capturedUrl = url
+                return openAiTextResponse("chatcmpl_1", "Saved via Groq.")
             }
         }
 
-        val runner = buildRunner(transport, previewHistory = previewHistory, refreshCount = refreshCount)
+        val runner = buildRunner(
+            transport,
+            provider = AiProvider.GROQ,
+            previewHistory = previewHistory,
+            refreshCount = refreshCount
+        )
         var capturedReply: String? = null
         var capturedError: String? = null
 
         runner.runCommandAsync(
-            command = "Save note",
+            command = "Hello Groq",
             onSuccess = { capturedReply = it.replyText },
             onError = { capturedError = it }
         )
 
         assertNull(capturedError)
-        assertEquals("Saved note.", capturedReply)
-        assertEquals(listOf("Saved note."), previewHistory)
+        assertEquals("Saved via Groq.", capturedReply)
+        assertEquals(AiProvider.GROQ.defaultEndpointUrl, capturedUrl)
+        assertEquals(listOf("Saved via Groq."), previewHistory)
         assertEquals(1, refreshCount[0])
     }
 }

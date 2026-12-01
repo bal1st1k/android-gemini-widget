@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import com.bal1st1k.geminiwidget.calendar.AndroidCalendarClient
+import com.bal1st1k.geminiwidget.config.AiProvider
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.notes.LocalNoteRepository
 import com.bal1st1k.geminiwidget.notes.NoteRepository
@@ -32,15 +33,18 @@ import java.util.concurrent.Executors
 
 /**
  * Shared application-scoped assistant coordinator used by both [com.bal1st1k.geminiwidget.ui.MainActivity]
- * and [com.bal1st1k.geminiwidget.ui.QuickAskActivity] so tool wiring, system prompt, and background
- * execution survive overlay dismissal.
+ * and [com.bal1st1k.geminiwidget.ui.QuickAskActivity] so tool wiring, multi-provider dispatch,
+ * system prompt, and background execution survive overlay dismissal.
  */
 class AssistantRunner internal constructor(
     val noteRepository: NoteRepository,
     val toolRegistry: ToolRegistry,
     private val geminiClient: GeminiInteractionsClient,
-    private val apiKeyProvider: () -> String?,
-    private val modelProvider: () -> String,
+    private val openAiClient: OpenAiCompatibleClient,
+    private val providerSelector: () -> AiProvider,
+    private val endpointProvider: (AiProvider) -> String,
+    private val apiKeyProvider: (AiProvider) -> String?,
+    private val modelProvider: (AiProvider) -> String,
     private val previewWriter: (String) -> Unit,
     private val systemInstructionProvider: () -> String = { AssistantPrompt.SYSTEM_INSTRUCTION },
     private val executor: ExecutorService = Executors.newSingleThreadExecutor(),
@@ -52,7 +56,10 @@ class AssistantRunner internal constructor(
     val appConfig: AppConfig
         get() = appConfigRef ?: error("AppConfig is only available in Android runtime instances")
 
-    fun hasApiKey(): Boolean = !apiKeyProvider().isNullOrBlank()
+    fun hasApiKey(): Boolean {
+        val provider = providerSelector()
+        return !provider.requiresApiKey || !apiKeyProvider(provider).isNullOrBlank()
+    }
 
     fun runCommandAsync(
         command: String,
@@ -62,22 +69,18 @@ class AssistantRunner internal constructor(
         val trimmed = command.trim()
         if (trimmed.isEmpty()) return
 
-        val apiKey = apiKeyProvider()
-        if (apiKey.isNullOrBlank()) {
-            onError(MISSING_KEY_MESSAGE)
+        val provider = providerSelector()
+        val apiKey = apiKeyProvider(provider)
+        if (provider.requiresApiKey && apiKey.isNullOrBlank()) {
+            onError(missingKeyMessage(provider))
             return
         }
 
-        val model = modelProvider()
+        val model = modelProvider(provider)
+        val endpoint = endpointProvider(provider)
         executor.execute {
             try {
-                val result = geminiClient.sendCommand(
-                    apiKey = apiKey,
-                    model = model,
-                    userText = trimmed,
-                    systemInstruction = systemInstructionProvider(),
-                    toolRegistry = toolRegistry
-                )
+                val result = executeTurn(provider, endpoint, apiKey, model, trimmed)
                 previewWriter(result.replyText)
                 mainDispatcher {
                     widgetRefresher()
@@ -96,9 +99,10 @@ class AssistantRunner internal constructor(
         val trimmed = command.trim()
         if (trimmed.isEmpty()) return
 
-        val apiKey = apiKeyProvider()
-        if (apiKey.isNullOrBlank()) {
-            previewWriter(MISSING_KEY_MESSAGE)
+        val provider = providerSelector()
+        val apiKey = apiKeyProvider(provider)
+        if (provider.requiresApiKey && apiKey.isNullOrBlank()) {
+            previewWriter(missingKeyMessage(provider))
             mainDispatcher { widgetRefresher() }
             return
         }
@@ -106,16 +110,11 @@ class AssistantRunner internal constructor(
         previewWriter("> $trimmed\nThinking...")
         widgetRefresher()
 
-        val model = modelProvider()
+        val model = modelProvider(provider)
+        val endpoint = endpointProvider(provider)
         executor.execute {
             try {
-                val result = geminiClient.sendCommand(
-                    apiKey = apiKey,
-                    model = model,
-                    userText = trimmed,
-                    systemInstruction = systemInstructionProvider(),
-                    toolRegistry = toolRegistry
-                )
+                val result = executeTurn(provider, endpoint, apiKey, model, trimmed)
                 previewWriter(result.replyText)
             } catch (e: Exception) {
                 val msg = e.message ?: e::class.java.simpleName
@@ -125,8 +124,39 @@ class AssistantRunner internal constructor(
         }
     }
 
+    private fun executeTurn(
+        provider: AiProvider,
+        endpoint: String,
+        apiKey: String?,
+        model: String,
+        userText: String
+    ): AssistantTurnResult {
+        val systemInstruction = systemInstructionProvider()
+        return when (provider) {
+            AiProvider.GEMINI -> geminiClient.sendCommand(
+                apiKey = apiKey.orEmpty(),
+                model = model,
+                userText = userText,
+                systemInstruction = systemInstruction,
+                toolRegistry = toolRegistry
+            )
+
+            AiProvider.GROQ, AiProvider.OPENROUTER, AiProvider.CUSTOM -> openAiClient.sendCommand(
+                endpoint = endpoint,
+                apiKey = apiKey,
+                model = model,
+                userText = userText,
+                systemInstruction = systemInstruction,
+                toolRegistry = toolRegistry
+            )
+        }
+    }
+
     companion object {
-        const val MISSING_KEY_MESSAGE = "Save your Gemini API key in Settings first."
+        const val MISSING_KEY_MESSAGE = "Save your API key in Settings first."
+
+        fun missingKeyMessage(provider: AiProvider): String =
+            "Save your ${provider.displayName} API key in Settings first."
 
         @Volatile
         private var instance: AssistantRunner? = null
@@ -145,6 +175,7 @@ class AssistantRunner internal constructor(
             val reminderScheduler = ReminderScheduler(appContext, scheduleRepository)
             val httpTransport = UrlConnectionHttpTransport()
             val geminiClient = GeminiInteractionsClient(httpTransport)
+            val openAiClient = OpenAiCompatibleClient(httpTransport)
             val weatherClient = OpenMeteoClient(httpTransport)
             val calendarClient = AndroidCalendarClient(appContext)
             val mainHandler = Handler(Looper.getMainLooper())
@@ -177,8 +208,11 @@ class AssistantRunner internal constructor(
                 noteRepository = noteRepository,
                 toolRegistry = toolRegistry,
                 geminiClient = geminiClient,
-                apiKeyProvider = { secureKeyStore.getApiKey() },
-                modelProvider = { appConfig.model },
+                openAiClient = openAiClient,
+                providerSelector = { appConfig.selectedProvider },
+                endpointProvider = { provider -> appConfig.resolvedEndpointUrl(provider) },
+                apiKeyProvider = { provider -> secureKeyStore.getApiKey(provider) },
+                modelProvider = { provider -> appConfig.getModelForProvider(provider) },
                 previewWriter = { preview -> appConfig.lastAssistantPreview = preview },
                 mainDispatcher = { action -> mainHandler.post(action) },
                 widgetRefresher = { AssistantWidgetProvider.updateAllWidgets(appContext) },

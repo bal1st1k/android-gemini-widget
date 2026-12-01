@@ -156,7 +156,7 @@ class ReminderScheduler(
             if (nm.getNotificationChannel(CHANNEL_ID) != null) return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Assistant reminders",
+                "AI Assist reminders",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Class and one-off reminders"

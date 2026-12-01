@@ -25,6 +25,26 @@ class ToolRegistry(tools: List<AssistantTool>) {
         return array
     }
 
+    fun toOpenAiToolsJsonArray(): JSONArray {
+        val array = JSONArray()
+        for (tool in toolsByName.values) {
+            array.put(
+                JSONObject().apply {
+                    put("type", "function")
+                    put(
+                        "function",
+                        JSONObject().apply {
+                            put("name", tool.name)
+                            put("description", tool.description)
+                            put("parameters", tool.parametersSchema())
+                        }
+                    )
+                }
+            )
+        }
+        return array
+    }
+
     fun execute(name: String, arguments: JSONObject): ToolExecutionResult {
         val tool = toolsByName[name]
             ?: return ToolExecutionResult(
