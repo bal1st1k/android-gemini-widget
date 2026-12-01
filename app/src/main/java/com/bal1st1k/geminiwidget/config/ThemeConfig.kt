@@ -9,12 +9,17 @@ import org.json.JSONObject
 enum class AssistantStyle(
     val displayName: String,
     val cornerRadiusDp: Float,
-    val borderWidthDp: Float
+    val borderWidthDp: Float,
+    val isDarkDefault: Boolean
 ) {
-    CONSOLE(displayName = "Console", cornerRadiusDp = 2f, borderWidthDp = 1f),
-    AI_WEB(displayName = "AI Web", cornerRadiusDp = 16f, borderWidthDp = 1f),
-    MINIMAL(displayName = "Minimal", cornerRadiusDp = 14f, borderWidthDp = 0f),
-    PAPER(displayName = "Paper", cornerRadiusDp = 8f, borderWidthDp = 1f);
+    CONSOLE(displayName = "Console", cornerRadiusDp = 2f, borderWidthDp = 1f, isDarkDefault = true),
+    AI_WEB(displayName = "AI Web", cornerRadiusDp = 16f, borderWidthDp = 1f, isDarkDefault = true),
+    MINIMAL(displayName = "Minimal", cornerRadiusDp = 14f, borderWidthDp = 0f, isDarkDefault = false),
+    PAPER(displayName = "Paper", cornerRadiusDp = 8f, borderWidthDp = 1f, isDarkDefault = false),
+    AMBER_PHOSPHOR(displayName = "Amber Phosphor", cornerRadiusDp = 0f, borderWidthDp = 2f, isDarkDefault = true),
+    BLUEPRINT(displayName = "Blueprint", cornerRadiusDp = 2f, borderWidthDp = 1f, isDarkDefault = true),
+    SAKURA(displayName = "Sakura", cornerRadiusDp = 20f, borderWidthDp = 0f, isDarkDefault = false),
+    NOIR(displayName = "Noir", cornerRadiusDp = 0f, borderWidthDp = 1f, isDarkDefault = true);
 
     companion object {
         fun fromName(raw: String?): AssistantStyle {
@@ -46,14 +51,23 @@ data class ThemeConfig(
         get() = withAlpha(textColor, 0.48f)
 
     val borderColor: Int
-        get() = if (style == AssistantStyle.MINIMAL) {
-            withAlpha(textColor, 0.08f)
-        } else {
-            blendColors(surfaceColor, textColor, 0.16f)
+        get() = when (style) {
+            AssistantStyle.SAKURA -> 0x00000000
+            AssistantStyle.MINIMAL -> withAlpha(textColor, 0.08f)
+            AssistantStyle.AMBER_PHOSPHOR -> blendColors(surfaceColor, accentColor, 0.72f)
+            AssistantStyle.BLUEPRINT -> blendColors(surfaceColor, accentColor, 0.48f)
+            AssistantStyle.NOIR -> blendColors(surfaceColor, textColor, 0.26f)
+            else -> blendColors(surfaceColor, textColor, 0.16f)
         }
 
     val userBubbleColor: Int
-        get() = blendColors(surfaceColor, accentColor, 0.18f)
+        get() = when (style) {
+            AssistantStyle.SAKURA -> blendColors(surfaceColor, accentColor, 0.24f)
+            AssistantStyle.NOIR -> blendColors(surfaceColor, accentColor, 0.22f)
+            AssistantStyle.BLUEPRINT -> blendColors(surfaceColor, accentColor, 0.20f)
+            AssistantStyle.AMBER_PHOSPHOR -> blendColors(surfaceColor, accentColor, 0.16f)
+            else -> blendColors(surfaceColor, accentColor, 0.18f)
+        }
 
     val contrastOnAccent: Int
         get() = if (isLightColor(accentColor)) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
@@ -119,6 +133,42 @@ data class ThemeConfig(
                 surfaceColor = 0xFFEDE5D5.toInt(),
                 textColor = 0xFF1F1D1A.toInt(),
                 accentColor = 0xFF9A3412.toInt(),
+                widgetAlphaPercent = DEFAULT_WIDGET_ALPHA_PERCENT
+            )
+
+            AssistantStyle.AMBER_PHOSPHOR -> ThemeConfig(
+                style = AssistantStyle.AMBER_PHOSPHOR,
+                backgroundColor = 0xFF0A0806.toInt(),
+                surfaceColor = 0xFF15110A.toInt(),
+                textColor = 0xFFFFB000.toInt(),
+                accentColor = 0xFFFF8C00.toInt(),
+                widgetAlphaPercent = DEFAULT_WIDGET_ALPHA_PERCENT
+            )
+
+            AssistantStyle.BLUEPRINT -> ThemeConfig(
+                style = AssistantStyle.BLUEPRINT,
+                backgroundColor = 0xFF0B1D33.toInt(),
+                surfaceColor = 0xFF102844.toInt(),
+                textColor = 0xFFE6F1FF.toInt(),
+                accentColor = 0xFF22D3EE.toInt(),
+                widgetAlphaPercent = DEFAULT_WIDGET_ALPHA_PERCENT
+            )
+
+            AssistantStyle.SAKURA -> ThemeConfig(
+                style = AssistantStyle.SAKURA,
+                backgroundColor = 0xFFFDF6F0.toInt(),
+                surfaceColor = 0xFFFFFFFF.toInt(),
+                textColor = 0xFF3A2E2C.toInt(),
+                accentColor = 0xFFD08C8C.toInt(),
+                widgetAlphaPercent = DEFAULT_WIDGET_ALPHA_PERCENT
+            )
+
+            AssistantStyle.NOIR -> ThemeConfig(
+                style = AssistantStyle.NOIR,
+                backgroundColor = 0xFF000000.toInt(),
+                surfaceColor = 0xFF121212.toInt(),
+                textColor = 0xFFFFFFFF.toInt(),
+                accentColor = 0xFF9CA3AF.toInt(),
                 widgetAlphaPercent = DEFAULT_WIDGET_ALPHA_PERCENT
             )
         }

@@ -12,6 +12,15 @@
         android:scaleType="fitXY"
         android:src="@drawable/widget_bg_sharp" />
 
+    <ImageView
+        android:id="@+id/widget_bg_border"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_stroke_0dp_1dp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -74,6 +83,15 @@
                 android:scaleType="fitXY"
                 android:src="@drawable/widget_bg_sharp" />
 
+            <ImageView
+                android:id="@+id/widget_preview_border"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_stroke_0dp_1dp"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/widget_preview"
                 android:layout_width="match_parent"
@@ -109,6 +127,15 @@
                     android:contentDescription="@null"
                     android:scaleType="fitXY"
                     android:src="@drawable/widget_bg_sharp" />
+
+                <ImageView
+                    android:id="@+id/widget_ask_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_stroke_0dp_1dp"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -153,6 +180,15 @@
                     android:contentDescription="@null"
                     android:scaleType="fitXY"
                     android:src="@drawable/widget_bg_sharp" />
+
+                <ImageView
+                    android:id="@+id/widget_mic_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_stroke_0dp_1dp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/widget_mic_text"

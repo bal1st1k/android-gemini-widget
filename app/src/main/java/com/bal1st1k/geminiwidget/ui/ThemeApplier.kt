@@ -26,9 +26,14 @@ import kotlin.math.roundToInt
 object ThemeApplier {
 
     fun typefaceFor(style: AssistantStyle): Typeface = when (style) {
-        AssistantStyle.CONSOLE -> Typeface.MONOSPACE
+        AssistantStyle.CONSOLE,
+        AssistantStyle.AMBER_PHOSPHOR,
+        AssistantStyle.BLUEPRINT -> Typeface.MONOSPACE
         AssistantStyle.PAPER -> Typeface.SERIF
-        AssistantStyle.AI_WEB, AssistantStyle.MINIMAL -> Typeface.SANS_SERIF
+        AssistantStyle.AI_WEB,
+        AssistantStyle.MINIMAL,
+        AssistantStyle.SAKURA,
+        AssistantStyle.NOIR -> Typeface.SANS_SERIF
     }
 
     fun dpToPx(context: Context, dp: Float): Int =
@@ -135,12 +140,13 @@ object ThemeApplier {
         mutedText: Boolean = false,
         cornerRadiusDp: Float = theme.style.cornerRadiusDp
     ) {
+        val strokeDp = if (theme.style == AssistantStyle.SAKURA) 0f else maxOf(theme.style.borderWidthDp, 1f)
         button.background = roundedDrawable(
             context = button.context,
             fillColor = theme.surfaceColor,
             strokeColor = theme.borderColor,
             cornerRadiusDp = cornerRadiusDp,
-            strokeWidthDp = maxOf(theme.style.borderWidthDp, 1f)
+            strokeWidthDp = strokeDp
         )
         button.setTextColor(if (mutedText) theme.secondaryTextColor else theme.textColor)
         button.setTypeface(typefaceFor(theme.style), Typeface.NORMAL)
@@ -203,6 +209,76 @@ object ThemeApplier {
                 if (selected) {
                     button.background = underlineDrawable(button.context, theme.accentColor, thicknessDp = 2f)
                     button.setTextColor(theme.textColor)
+                    button.setTypeface(tf, Typeface.BOLD)
+                } else {
+                    button.setBackgroundColor(Color.TRANSPARENT)
+                    button.setTextColor(theme.secondaryTextColor)
+                    button.setTypeface(tf, Typeface.NORMAL)
+                }
+            }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                if (selected) {
+                    button.background = roundedDrawable(
+                        context = button.context,
+                        fillColor = ThemeConfig.blendColors(theme.surfaceColor, theme.accentColor, 0.20f),
+                        strokeColor = theme.borderColor,
+                        cornerRadiusDp = 0f,
+                        strokeWidthDp = 2f
+                    )
+                    button.setTextColor(theme.accentColor)
+                    button.setTypeface(tf, Typeface.BOLD)
+                } else {
+                    button.setBackgroundColor(Color.TRANSPARENT)
+                    button.setTextColor(theme.secondaryTextColor)
+                    button.setTypeface(tf, Typeface.NORMAL)
+                }
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                if (selected) {
+                    button.background = roundedDrawable(
+                        context = button.context,
+                        fillColor = ThemeConfig.blendColors(theme.surfaceColor, theme.accentColor, 0.18f),
+                        strokeColor = theme.accentColor,
+                        cornerRadiusDp = 2f,
+                        strokeWidthDp = 1f
+                    )
+                    button.setTextColor(theme.accentColor)
+                    button.setTypeface(tf, Typeface.BOLD)
+                } else {
+                    button.setBackgroundColor(Color.TRANSPARENT)
+                    button.setTextColor(theme.secondaryTextColor)
+                    button.setTypeface(tf, Typeface.NORMAL)
+                }
+            }
+
+            AssistantStyle.SAKURA -> {
+                if (selected) {
+                    button.background = roundedDrawable(
+                        context = button.context,
+                        fillColor = theme.accentColor,
+                        cornerRadiusDp = 20f,
+                        strokeWidthDp = 0f
+                    )
+                    button.setTextColor(theme.contrastOnAccent)
+                    button.setTypeface(tf, Typeface.BOLD)
+                } else {
+                    button.setBackgroundColor(Color.TRANSPARENT)
+                    button.setTextColor(theme.secondaryTextColor)
+                    button.setTypeface(tf, Typeface.NORMAL)
+                }
+            }
+
+            AssistantStyle.NOIR -> {
+                if (selected) {
+                    button.background = roundedDrawable(
+                        context = button.context,
+                        fillColor = theme.textColor,
+                        cornerRadiusDp = 0f,
+                        strokeWidthDp = 0f
+                    )
+                    button.setTextColor(theme.backgroundColor)
                     button.setTypeface(tf, Typeface.BOLD)
                 } else {
                     button.setBackgroundColor(Color.TRANSPARENT)

@@ -2,6 +2,8 @@ package com.bal1st1k.geminiwidget.config
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
+import java.time.LocalTime
 
 /**
  * Supported AI API providers (native Gemini Interactions API + OpenAI-compatible chat/completions).
@@ -62,6 +64,23 @@ enum class AiProvider(
         fun fromName(raw: String?): AiProvider {
             if (raw.isNullOrBlank()) return GEMINI
             return values().firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: GEMINI
+        }
+    }
+}
+
+/**
+ * Policy controlling whether the active UI theme is chosen manually, follows system dark mode,
+ * or switches automatically on a configured hourly schedule.
+ */
+enum class NightModePolicy(val displayName: String) {
+    MANUAL("Manual"),
+    FOLLOW_SYSTEM("System"),
+    SCHEDULE("Schedule");
+
+    companion object {
+        fun fromName(raw: String?): NightModePolicy {
+            if (raw.isNullOrBlank()) return MANUAL
+            return values().firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: MANUAL
         }
     }
 }
@@ -146,6 +165,36 @@ class AppConfig(context: Context) {
             prefs.edit().putString(KEY_ACTIVE_STYLE, value.name).apply()
         }
 
+    var nightModePolicy: NightModePolicy
+        get() = NightModePolicy.fromName(prefs.getString(KEY_NIGHT_MODE_POLICY, NightModePolicy.MANUAL.name))
+        set(value) {
+            prefs.edit().putString(KEY_NIGHT_MODE_POLICY, value.name).apply()
+        }
+
+    var dayStyle: AssistantStyle
+        get() = AssistantStyle.fromName(prefs.getString(KEY_DAY_STYLE, AssistantStyle.SAKURA.name))
+        set(value) {
+            prefs.edit().putString(KEY_DAY_STYLE, value.name).apply()
+        }
+
+    var nightStyle: AssistantStyle
+        get() = AssistantStyle.fromName(prefs.getString(KEY_NIGHT_STYLE, AssistantStyle.NOIR.name))
+        set(value) {
+            prefs.edit().putString(KEY_NIGHT_STYLE, value.name).apply()
+        }
+
+    var nightStartHour: Int
+        get() = prefs.getInt(KEY_NIGHT_START_HOUR, DEFAULT_NIGHT_START_HOUR).coerceIn(0, 23)
+        set(value) {
+            prefs.edit().putInt(KEY_NIGHT_START_HOUR, value.coerceIn(0, 23)).apply()
+        }
+
+    var nightEndHour: Int
+        get() = prefs.getInt(KEY_NIGHT_END_HOUR, DEFAULT_NIGHT_END_HOUR).coerceIn(0, 23)
+        set(value) {
+            prefs.edit().putInt(KEY_NIGHT_END_HOUR, value.coerceIn(0, 23)).apply()
+        }
+
     var themeConfig: ThemeConfig
         get() = getThemeForStyle(selectedStyle)
         set(value) {
@@ -155,6 +204,12 @@ class AppConfig(context: Context) {
                 .apply()
         }
 
+    fun saveThemeForStyle(theme: ThemeConfig) {
+        prefs.edit()
+            .putString(styleKey(theme.style), theme.toJsonString())
+            .apply()
+    }
+
     fun getThemeForStyle(style: AssistantStyle): ThemeConfig {
         val raw = prefs.getString(styleKey(style), null)
         return ThemeConfig.fromJsonString(raw, fallbackStyle = style)
@@ -163,10 +218,42 @@ class AppConfig(context: Context) {
     fun resetThemeToDefaults(style: AssistantStyle = selectedStyle): ThemeConfig {
         val defaults = ThemeConfig.resetToDefaults(style)
         prefs.edit()
-            .putString(KEY_ACTIVE_STYLE, style.name)
             .remove(styleKey(style))
             .apply()
         return defaults
+    }
+
+    fun resolveActiveStyle(context: Context): AssistantStyle {
+        val isSystemNight =
+            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        val currentHour = LocalTime.now().hour
+        return resolveStyle(
+            policy = nightModePolicy,
+            manualStyle = selectedStyle,
+            dayStyle = dayStyle,
+            nightStyle = nightStyle,
+            isSystemNight = isSystemNight,
+            currentHour = currentHour,
+            startHour = nightStartHour,
+            endHour = nightEndHour
+        )
+    }
+
+    fun resolveActiveTheme(context: Context): ThemeConfig =
+        getThemeForStyle(resolveActiveStyle(context))
+
+    fun toggleDayNight(context: Context): ThemeConfig {
+        val current = resolveActiveTheme(context)
+        val target = computeToggledStyle(
+            currentActiveStyle = current.style,
+            isCurrentLightBackground = current.isLightBackground,
+            dayStyle = dayStyle,
+            nightStyle = nightStyle
+        )
+        nightModePolicy = NightModePolicy.MANUAL
+        selectedStyle = target
+        return getThemeForStyle(target)
     }
 
     var lastAssistantPreview: String
@@ -189,6 +276,11 @@ class AppConfig(context: Context) {
         private const val KEY_WOL_PORT = "wol_port"
         private const val KEY_DEFAULT_CITY = "default_city"
         private const val KEY_ACTIVE_STYLE = "active_assistant_style"
+        private const val KEY_NIGHT_MODE_POLICY = "night_mode_policy"
+        private const val KEY_DAY_STYLE = "day_assistant_style"
+        private const val KEY_NIGHT_STYLE = "night_assistant_style"
+        private const val KEY_NIGHT_START_HOUR = "night_start_hour"
+        private const val KEY_NIGHT_END_HOUR = "night_end_hour"
         private const val KEY_THEME_PREFIX = "theme_override_"
         private const val KEY_LAST_ASSISTANT_PREVIEW = "last_assistant_preview"
 
@@ -196,5 +288,44 @@ class AppConfig(context: Context) {
         const val DEFAULT_BROADCAST_IP = "255.255.255.255"
         const val DEFAULT_WOL_PORT = 9
         const val DEFAULT_CITY = "Kyiv"
+        const val DEFAULT_NIGHT_START_HOUR = 20
+        const val DEFAULT_NIGHT_END_HOUR = 7
+
+        fun isNightHour(currentHour: Int, startHour: Int, endHour: Int): Boolean {
+            val hour = currentHour.coerceIn(0, 23)
+            val start = startHour.coerceIn(0, 23)
+            val end = endHour.coerceIn(0, 23)
+            return when {
+                start == end -> false
+                start < end -> hour in start until end
+                else -> hour >= start || hour < end
+            }
+        }
+
+        fun resolveStyle(
+            policy: NightModePolicy,
+            manualStyle: AssistantStyle,
+            dayStyle: AssistantStyle,
+            nightStyle: AssistantStyle,
+            isSystemNight: Boolean,
+            currentHour: Int,
+            startHour: Int = DEFAULT_NIGHT_START_HOUR,
+            endHour: Int = DEFAULT_NIGHT_END_HOUR
+        ): AssistantStyle = when (policy) {
+            NightModePolicy.MANUAL -> manualStyle
+            NightModePolicy.FOLLOW_SYSTEM -> if (isSystemNight) nightStyle else dayStyle
+            NightModePolicy.SCHEDULE -> if (isNightHour(currentHour, startHour, endHour)) nightStyle else dayStyle
+        }
+
+        fun computeToggledStyle(
+            currentActiveStyle: AssistantStyle,
+            isCurrentLightBackground: Boolean,
+            dayStyle: AssistantStyle,
+            nightStyle: AssistantStyle
+        ): AssistantStyle = when (currentActiveStyle) {
+            nightStyle -> dayStyle
+            dayStyle -> nightStyle
+            else -> if (isCurrentLightBackground) nightStyle else dayStyle
+        }
     }
 }

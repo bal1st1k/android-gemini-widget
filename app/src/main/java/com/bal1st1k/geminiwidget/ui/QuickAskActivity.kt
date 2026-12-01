@@ -133,7 +133,7 @@ class QuickAskActivity : Activity() {
     }
 
     private fun applyTheme() {
-        val theme = assistantRunner.appConfig.themeConfig
+        val theme = assistantRunner.appConfig.resolveActiveTheme(this)
         val tf = ThemeApplier.typefaceFor(theme.style)
 
         ThemeApplier.styleSurface(
@@ -145,8 +145,16 @@ class QuickAskActivity : Activity() {
                 AssistantStyle.AI_WEB -> 20f
                 AssistantStyle.MINIMAL -> 14f
                 AssistantStyle.PAPER -> 8f
+                AssistantStyle.AMBER_PHOSPHOR -> 0f
+                AssistantStyle.BLUEPRINT -> 2f
+                AssistantStyle.SAKURA -> 20f
+                AssistantStyle.NOIR -> 0f
             },
-            strokeWidthDp = if (theme.style == AssistantStyle.MINIMAL) 0.75f else 1f,
+            strokeWidthDp = when (theme.style) {
+                AssistantStyle.MINIMAL -> 0.75f
+                AssistantStyle.SAKURA -> 0f
+                else -> theme.style.borderWidthDp.coerceAtLeast(1f)
+            },
             strokeColor = theme.borderColor
         )
 
@@ -155,11 +163,23 @@ class QuickAskActivity : Activity() {
             AssistantStyle.AI_WEB -> "Ask AI"
             AssistantStyle.MINIMAL -> "Quick Ask"
             AssistantStyle.PAPER -> "Quick Entry"
+            AssistantStyle.AMBER_PHOSPHOR -> "CRT://AI-ASSIST"
+            AssistantStyle.BLUEPRINT -> "SPEC // INPUT"
+            AssistantStyle.SAKURA -> "Ask AI"
+            AssistantStyle.NOIR -> "QUICK ASK"
         }
-        titleView.setTextColor(if (theme.style == AssistantStyle.CONSOLE) theme.accentColor else theme.textColor)
+        titleView.setTextColor(
+            when (theme.style) {
+                AssistantStyle.CONSOLE, AssistantStyle.BLUEPRINT -> theme.accentColor
+                else -> theme.textColor
+            }
+        )
         titleView.setTypeface(tf, Typeface.BOLD)
 
-        closeButton.text = if (theme.style == AssistantStyle.CONSOLE) "[X]" else "✕"
+        closeButton.text = when (theme.style) {
+            AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR, AssistantStyle.BLUEPRINT -> "[X]"
+            else -> "✕"
+        }
         ThemeApplier.styleTextOnlyButton(closeButton, theme, textColor = theme.secondaryTextColor)
 
         commandInput.setTextColor(theme.textColor)
@@ -180,6 +200,7 @@ class QuickAskActivity : Activity() {
                     strokeColor = theme.borderColor
                 )
                 prefixView.visibility = View.VISIBLE
+                prefixView.text = ">_"
                 prefixView.setTextColor(theme.accentColor)
                 prefixView.setTypeface(tf, Typeface.BOLD)
                 commandInput.hint = "command..."
@@ -240,6 +261,94 @@ class QuickAskActivity : Activity() {
                 ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
                 sendButton.text = getString(R.string.btn_send)
                 ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 6f)
+            }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                val padH = ThemeApplier.dpToPx(this, 8f)
+                val padV = ThemeApplier.dpToPx(this, 3f)
+                inputBar.setPadding(padH, padV, padH, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 2f,
+                    strokeColor = theme.borderColor
+                )
+                prefixView.visibility = View.VISIBLE
+                prefixView.text = ">"
+                prefixView.setTextColor(theme.accentColor)
+                prefixView.setTypeface(tf, Typeface.BOLD)
+                commandInput.hint = "CRT INPUT..."
+                micButton.text = "[MIC]"
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+                sendButton.text = "[RUN]"
+                ThemeApplier.styleTextOnlyButton(sendButton, theme, textColor = theme.textColor, bold = true)
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                val padStart = ThemeApplier.dpToPx(this, 10f)
+                val padEnd = ThemeApplier.dpToPx(this, 6f)
+                val padV = ThemeApplier.dpToPx(this, 3f)
+                inputBar.setPadding(padStart, padV, padEnd, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 2f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+                prefixView.visibility = View.VISIBLE
+                prefixView.text = "FIG.01"
+                prefixView.setTextColor(theme.accentColor)
+                prefixView.setTypeface(tf, Typeface.BOLD)
+                commandInput.hint = "INPUT..."
+                micButton.text = "[MIC]"
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+                sendButton.text = "[EXEC]"
+                ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 2f)
+            }
+
+            AssistantStyle.SAKURA -> {
+                val padStart = ThemeApplier.dpToPx(this, 16f)
+                val padEnd = ThemeApplier.dpToPx(this, 6f)
+                val padV = ThemeApplier.dpToPx(this, 5f)
+                inputBar.setPadding(padStart, padV, padEnd, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 24f,
+                    strokeWidthDp = 0f
+                )
+                prefixView.visibility = View.GONE
+                commandInput.hint = "Message AI..."
+                micButton.text = getString(R.string.btn_mic)
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+                sendButton.text = "↑"
+                ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 20f)
+            }
+
+            AssistantStyle.NOIR -> {
+                val padStart = ThemeApplier.dpToPx(this, 10f)
+                val padEnd = ThemeApplier.dpToPx(this, 6f)
+                val padV = ThemeApplier.dpToPx(this, 3f)
+                inputBar.setPadding(padStart, padV, padEnd, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+                prefixView.visibility = View.GONE
+                commandInput.hint = "Enter prompt..."
+                micButton.text = "MIC"
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+                sendButton.text = "→"
+                ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 0f)
             }
         }
     }

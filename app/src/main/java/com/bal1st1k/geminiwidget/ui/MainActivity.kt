@@ -29,6 +29,7 @@ import com.bal1st1k.geminiwidget.gemini.ToolCallLog
 import com.bal1st1k.geminiwidget.notes.NoteRepository
 import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
 import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
+import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -73,6 +74,7 @@ class MainActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var chatTabButton: Button
     private lateinit var notesTabButton: Button
+    private lateinit var dayNightButton: Button
     private lateinit var settingsButton: Button
     private lateinit var micButton: Button
     private lateinit var sendButton: Button
@@ -114,12 +116,19 @@ class MainActivity : Activity() {
         commandInput = findViewById(R.id.edit_command)
         chatTabButton = findViewById(R.id.btn_chat)
         notesTabButton = findViewById(R.id.btn_notes)
+        dayNightButton = findViewById(R.id.btn_day_night)
         settingsButton = findViewById(R.id.btn_settings)
         micButton = findViewById(R.id.btn_mic)
         sendButton = findViewById(R.id.btn_send)
 
         chatTabButton.setOnClickListener { switchTab(ActiveTab.CHAT) }
         notesTabButton.setOnClickListener { switchTab(ActiveTab.NOTES) }
+        dayNightButton.setOnClickListener {
+            val toggledTheme = appConfig.toggleDayNight(this)
+            applyCurrentTheme(force = true)
+            AssistantWidgetProvider.updateAllWidgets(this)
+            Toast.makeText(this, "Theme: ${toggledTheme.style.displayName}", Toast.LENGTH_SHORT).show()
+        }
         settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -151,7 +160,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        val currentTheme = appConfig.themeConfig
+        val currentTheme = appConfig.resolveActiveTheme(this)
         if (appliedTheme != currentTheme) {
             applyCurrentTheme(force = true)
         }
@@ -178,7 +187,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyCurrentTheme(force: Boolean = false) {
-        val theme = appConfig.themeConfig
+        val theme = appConfig.resolveActiveTheme(this)
         if (!force && appliedTheme == theme) return
         appliedTheme = theme
 
@@ -199,14 +208,24 @@ class MainActivity : Activity() {
         val hPad = ThemeApplier.dpToPx(
             this,
             when (theme.style) {
-                AssistantStyle.CONSOLE -> 12f
-                AssistantStyle.AI_WEB -> 16f
+                AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> 12f
+                AssistantStyle.BLUEPRINT -> 14f
+                AssistantStyle.AI_WEB, AssistantStyle.SAKURA, AssistantStyle.NOIR -> 16f
                 AssistantStyle.MINIMAL, AssistantStyle.PAPER -> 20f
             }
         )
-        val topPad = ThemeApplier.dpToPx(this, if (theme.style == AssistantStyle.CONSOLE) 8f else 12f)
-        val bottomPad = ThemeApplier.dpToPx(this, if (theme.style == AssistantStyle.CONSOLE) 6f else 8f)
+        val topPad = ThemeApplier.dpToPx(
+            this,
+            if (theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.AMBER_PHOSPHOR) 8f else 12f
+        )
+        val bottomPad = ThemeApplier.dpToPx(
+            this,
+            if (theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.AMBER_PHOSPHOR) 6f else 8f
+        )
         headerLayout.setPadding(hPad, topPad, hPad, bottomPad)
+
+        val dayNightLabelCompact = if (theme.isLightBackground) "[NGT]" else "[DAY]"
+        val dayNightLabelText = if (theme.isLightBackground) "☾ Night" else "☀\uFE0E Day"
 
         when (theme.style) {
             AssistantStyle.CONSOLE -> {
@@ -214,6 +233,10 @@ class MainActivity : Activity() {
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 titleView.setTextColor(theme.accentColor)
                 titleView.setTypeface(tf, Typeface.BOLD)
+                titleView.letterSpacing = 0f
+
+                dayNightButton.text = dayNightLabelCompact
+                ThemeApplier.styleTextOnlyButton(dayNightButton, theme, textColor = theme.secondaryTextColor)
 
                 settingsButton.text = "[cfg]"
                 ThemeApplier.styleTextOnlyButton(settingsButton, theme, textColor = theme.secondaryTextColor)
@@ -237,6 +260,10 @@ class MainActivity : Activity() {
                 titleView.text = getString(R.string.app_name)
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
                 ThemeApplier.styleText(titleView, theme, bold = true)
+                titleView.letterSpacing = 0f
+
+                dayNightButton.text = dayNightLabelText
+                ThemeApplier.styleGhostButton(dayNightButton, theme, cornerRadiusDp = 16f)
 
                 settingsButton.text = getString(R.string.btn_settings)
                 ThemeApplier.styleGhostButton(settingsButton, theme, cornerRadiusDp = 16f)
@@ -264,6 +291,10 @@ class MainActivity : Activity() {
                 titleView.text = getString(R.string.app_name)
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 ThemeApplier.styleText(titleView, theme, bold = false)
+                titleView.letterSpacing = 0f
+
+                dayNightButton.text = dayNightLabelText
+                ThemeApplier.styleTextOnlyButton(dayNightButton, theme, textColor = theme.secondaryTextColor)
 
                 settingsButton.text = getString(R.string.btn_settings)
                 ThemeApplier.styleTextOnlyButton(settingsButton, theme, textColor = theme.secondaryTextColor)
@@ -283,6 +314,10 @@ class MainActivity : Activity() {
                 titleView.text = "AI Notebook"
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 ThemeApplier.styleText(titleView, theme, bold = true)
+                titleView.letterSpacing = 0f
+
+                dayNightButton.text = dayNightLabelText
+                ThemeApplier.styleTextOnlyButton(dayNightButton, theme, textColor = theme.secondaryTextColor)
 
                 settingsButton.text = getString(R.string.btn_settings)
                 ThemeApplier.styleTextOnlyButton(settingsButton, theme, textColor = theme.secondaryTextColor)
@@ -306,6 +341,135 @@ class MainActivity : Activity() {
                 chatTabButton.text = getString(R.string.btn_chat)
                 notesTabButton.text = getString(R.string.btn_notes)
             }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                titleView.text = "CRT://AI-ASSIST"
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                titleView.setTextColor(theme.textColor)
+                titleView.setTypeface(tf, Typeface.BOLD)
+                titleView.letterSpacing = 0.03f
+
+                dayNightButton.text = dayNightLabelCompact
+                ThemeApplier.styleGhostButton(dayNightButton, theme, mutedText = true, cornerRadiusDp = 0f)
+
+                settingsButton.text = "[CFG]"
+                ThemeApplier.styleGhostButton(settingsButton, theme, mutedText = true, cornerRadiusDp = 0f)
+
+                dividerHeader.visibility = View.VISIBLE
+                dividerHeader.setBackgroundColor(theme.borderColor)
+                dividerHeader.layoutParams = dividerHeader.layoutParams.apply {
+                    height = maxOf(2, ThemeApplier.dpToPx(this@MainActivity, 2f))
+                }
+
+                tabsWrapper.setPadding(hPad, ThemeApplier.dpToPx(this, 6f), hPad, ThemeApplier.dpToPx(this, 4f))
+                tabsLayout.setBackgroundColor(Color.TRANSPARENT)
+                tabsLayout.setPadding(0, 0, 0, 0)
+                dividerTabs.visibility = View.GONE
+
+                chatTabButton.text = "[ CHAT ]"
+                notesTabButton.text = "[ NOTES ]"
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                titleView.text = "SPEC // AI-ASSIST"
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                titleView.setTextColor(theme.accentColor)
+                titleView.setTypeface(tf, Typeface.BOLD)
+                titleView.letterSpacing = 0.04f
+
+                dayNightButton.text = dayNightLabelCompact
+                ThemeApplier.styleGhostButton(dayNightButton, theme, mutedText = true, cornerRadiusDp = 2f)
+
+                settingsButton.text = "[CFG]"
+                ThemeApplier.styleGhostButton(settingsButton, theme, mutedText = true, cornerRadiusDp = 2f)
+
+                dividerHeader.visibility = View.VISIBLE
+                dividerHeader.setBackgroundColor(theme.borderColor)
+                dividerHeader.layoutParams = dividerHeader.layoutParams.apply {
+                    height = maxOf(1, ThemeApplier.dpToPx(this@MainActivity, 1f))
+                }
+
+                tabsWrapper.setPadding(hPad, ThemeApplier.dpToPx(this, 6f), hPad, ThemeApplier.dpToPx(this, 6f))
+                ThemeApplier.styleSurface(
+                    view = tabsLayout,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 2f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+                val segPad = ThemeApplier.dpToPx(this, 2f)
+                tabsLayout.setPadding(segPad, segPad, segPad, segPad)
+                dividerTabs.visibility = View.GONE
+
+                chatTabButton.text = "FIG.01 CHAT"
+                notesTabButton.text = "FIG.02 NOTES"
+            }
+
+            AssistantStyle.SAKURA -> {
+                titleView.text = getString(R.string.app_name)
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+                ThemeApplier.styleText(titleView, theme, bold = true)
+                titleView.letterSpacing = 0f
+
+                dayNightButton.text = dayNightLabelText
+                ThemeApplier.styleGhostButton(dayNightButton, theme, cornerRadiusDp = 20f)
+
+                settingsButton.text = getString(R.string.btn_settings)
+                ThemeApplier.styleGhostButton(settingsButton, theme, cornerRadiusDp = 20f)
+
+                dividerHeader.visibility = View.GONE
+                dividerTabs.visibility = View.GONE
+
+                tabsWrapper.setPadding(hPad, 0, hPad, ThemeApplier.dpToPx(this, 8f))
+                ThemeApplier.styleSurface(
+                    view = tabsLayout,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 22f,
+                    strokeWidthDp = 0f
+                )
+                val segPad = ThemeApplier.dpToPx(this, 4f)
+                tabsLayout.setPadding(segPad, segPad, segPad, segPad)
+
+                chatTabButton.text = getString(R.string.btn_chat)
+                notesTabButton.text = getString(R.string.btn_notes)
+            }
+
+            AssistantStyle.NOIR -> {
+                titleView.text = "AI ASSIST"
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                ThemeApplier.styleText(titleView, theme, bold = true)
+                titleView.letterSpacing = 0.08f
+
+                dayNightButton.text = if (theme.isLightBackground) "NIGHT" else "DAY"
+                ThemeApplier.styleGhostButton(dayNightButton, theme, cornerRadiusDp = 0f)
+
+                settingsButton.text = "CONFIG"
+                ThemeApplier.styleGhostButton(settingsButton, theme, cornerRadiusDp = 0f)
+
+                dividerHeader.visibility = View.VISIBLE
+                dividerHeader.setBackgroundColor(theme.borderColor)
+                dividerHeader.layoutParams = dividerHeader.layoutParams.apply {
+                    height = maxOf(1, ThemeApplier.dpToPx(this@MainActivity, 1f))
+                }
+
+                tabsWrapper.setPadding(hPad, ThemeApplier.dpToPx(this, 8f), hPad, ThemeApplier.dpToPx(this, 6f))
+                ThemeApplier.styleSurface(
+                    view = tabsLayout,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+                val segPad = ThemeApplier.dpToPx(this, 2f)
+                tabsLayout.setPadding(segPad, segPad, segPad, segPad)
+                dividerTabs.visibility = View.GONE
+
+                chatTabButton.text = "CHAT"
+                notesTabButton.text = "NOTES"
+            }
         }
 
         statusView.setPadding(
@@ -327,12 +491,16 @@ class MainActivity : Activity() {
         val hPad = ThemeApplier.dpToPx(
             this,
             when (theme.style) {
-                AssistantStyle.CONSOLE -> 12f
-                AssistantStyle.AI_WEB -> 14f
+                AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> 12f
+                AssistantStyle.AI_WEB, AssistantStyle.BLUEPRINT, AssistantStyle.NOIR -> 14f
+                AssistantStyle.SAKURA -> 16f
                 AssistantStyle.MINIMAL, AssistantStyle.PAPER -> 20f
             }
         )
-        val vPad = ThemeApplier.dpToPx(this, if (theme.style == AssistantStyle.MINIMAL) 12f else 8f)
+        val vPad = ThemeApplier.dpToPx(
+            this,
+            if (theme.style == AssistantStyle.MINIMAL || theme.style == AssistantStyle.SAKURA) 12f else 8f
+        )
         messagesLayout.setPadding(hPad, vPad, hPad, vPad)
         notesLayout.setPadding(hPad, vPad, hPad, vPad)
     }
@@ -441,6 +609,124 @@ class MainActivity : Activity() {
                 sendButton.text = getString(R.string.btn_send)
                 ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 6f)
             }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                dividerInputTop.visibility = View.GONE
+                val outerH = ThemeApplier.dpToPx(this, 12f)
+                val outerV = ThemeApplier.dpToPx(this, 8f)
+                inputOuter.setPadding(outerH, ThemeApplier.dpToPx(this, 4f), outerH, outerV)
+
+                val padH = ThemeApplier.dpToPx(this, 10f)
+                val padV = ThemeApplier.dpToPx(this, 4f)
+                inputBar.setPadding(padH, padV, padH, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 2f,
+                    strokeColor = theme.borderColor
+                )
+
+                inputPrefixView.visibility = View.VISIBLE
+                inputPrefixView.text = ">"
+                inputPrefixView.setTextColor(theme.accentColor)
+                inputPrefixView.setTypeface(tf, Typeface.BOLD)
+
+                commandInput.hint = "CRT INPUT..."
+                micButton.text = "[MIC]"
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+
+                sendButton.text = "[RUN]"
+                ThemeApplier.styleTextOnlyButton(sendButton, theme, textColor = theme.textColor, bold = true)
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                dividerInputTop.visibility = View.GONE
+                val outerH = ThemeApplier.dpToPx(this, 14f)
+                val outerV = ThemeApplier.dpToPx(this, 8f)
+                inputOuter.setPadding(outerH, ThemeApplier.dpToPx(this, 4f), outerH, outerV)
+
+                val padStart = ThemeApplier.dpToPx(this, 10f)
+                val padEnd = ThemeApplier.dpToPx(this, 6f)
+                val padV = ThemeApplier.dpToPx(this, 4f)
+                inputBar.setPadding(padStart, padV, padEnd, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 2f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+
+                inputPrefixView.visibility = View.VISIBLE
+                inputPrefixView.text = "SPEC //"
+                inputPrefixView.setTextColor(theme.accentColor)
+                inputPrefixView.setTypeface(tf, Typeface.BOLD)
+
+                commandInput.hint = "INPUT..."
+                micButton.text = "[MIC]"
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+
+                sendButton.text = "[EXEC]"
+                ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 2f)
+            }
+
+            AssistantStyle.SAKURA -> {
+                dividerInputTop.visibility = View.GONE
+                val outerH = ThemeApplier.dpToPx(this, 16f)
+                val outerV = ThemeApplier.dpToPx(this, 10f)
+                inputOuter.setPadding(outerH, ThemeApplier.dpToPx(this, 4f), outerH, outerV)
+
+                val padStart = ThemeApplier.dpToPx(this, 18f)
+                val padEnd = ThemeApplier.dpToPx(this, 6f)
+                val padV = ThemeApplier.dpToPx(this, 6f)
+                inputBar.setPadding(padStart, padV, padEnd, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 24f,
+                    strokeWidthDp = 0f
+                )
+
+                inputPrefixView.visibility = View.GONE
+                commandInput.hint = "Message AI..."
+                micButton.text = getString(R.string.btn_mic)
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+
+                sendButton.text = "↑"
+                ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 20f)
+            }
+
+            AssistantStyle.NOIR -> {
+                dividerInputTop.visibility = View.GONE
+                val outerH = ThemeApplier.dpToPx(this, 14f)
+                val outerV = ThemeApplier.dpToPx(this, 8f)
+                inputOuter.setPadding(outerH, ThemeApplier.dpToPx(this, 4f), outerH, outerV)
+
+                val padStart = ThemeApplier.dpToPx(this, 12f)
+                val padEnd = ThemeApplier.dpToPx(this, 6f)
+                val padV = ThemeApplier.dpToPx(this, 4f)
+                inputBar.setPadding(padStart, padV, padEnd, padV)
+                ThemeApplier.styleSurface(
+                    view = inputBar,
+                    theme = theme,
+                    fillColor = theme.surfaceColor,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+
+                inputPrefixView.visibility = View.GONE
+                commandInput.hint = "Enter prompt..."
+                micButton.text = "MIC"
+                ThemeApplier.styleTextOnlyButton(micButton, theme, textColor = theme.secondaryTextColor)
+
+                sendButton.text = "→"
+                ThemeApplier.stylePrimaryButton(sendButton, theme, cornerRadiusDp = 0f)
+            }
         }
     }
 
@@ -451,7 +737,7 @@ class MainActivity : Activity() {
 
     private fun switchTab(tab: ActiveTab) {
         activeTab = tab
-        val theme = appConfig.themeConfig
+        val theme = appConfig.resolveActiveTheme(this)
         updateTabStyles(theme)
         if (tab == ActiveTab.CHAT) {
             scrollOutput.visibility = View.VISIBLE
@@ -557,11 +843,11 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatusText() {
-        val theme = appConfig.themeConfig
+        val theme = appConfig.resolveActiveTheme(this)
         val hasKey = assistantRunner.hasApiKey()
 
         when (theme.style) {
-            AssistantStyle.AI_WEB, AssistantStyle.MINIMAL -> {
+            AssistantStyle.AI_WEB, AssistantStyle.MINIMAL, AssistantStyle.SAKURA -> {
                 if (isBusy) {
                     statusView.visibility = View.VISIBLE
                     statusView.text = getString(R.string.status_thinking)
@@ -598,11 +884,47 @@ class MainActivity : Activity() {
                 statusView.text = "Status: $state"
                 statusView.setTextColor(if (hasLastError) theme.errorColor else theme.secondaryTextColor)
             }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                statusView.visibility = View.VISIBLE
+                val tag = when {
+                    isBusy -> "BUSY"
+                    hasLastError -> "ERR"
+                    hasKey -> "OK"
+                    else -> "NO_KEY"
+                }
+                statusView.text = "[$tag] · ${appConfig.model} · ${appConfig.defaultCity}"
+                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.accentColor)
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                statusView.visibility = View.VISIBLE
+                val tag = when {
+                    isBusy -> "SYS // BUSY"
+                    hasLastError -> "SYS // ERR"
+                    hasKey -> "SYS // READY"
+                    else -> "SYS // NO_KEY"
+                }
+                statusView.text = "$tag · ${appConfig.model}"
+                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.accentColor)
+            }
+
+            AssistantStyle.NOIR -> {
+                statusView.visibility = View.VISIBLE
+                val state = when {
+                    isBusy -> "PROCESSING"
+                    hasLastError -> "ERROR: $lastErrorMessage"
+                    hasKey -> "READY"
+                    else -> "NO API KEY"
+                }
+                statusView.text = "● $state · ${appConfig.model}"
+                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.secondaryTextColor)
+            }
         }
     }
 
     private fun renderChatEntries() {
-        val theme = appConfig.themeConfig
+        val theme = appConfig.resolveActiveTheme(this)
         messagesLayout.removeAllViews()
 
         if (chatEntries.isEmpty()) {
@@ -778,6 +1100,203 @@ class MainActivity : Activity() {
                     })
                 }
             }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(
+                        ThemeApplier.dpToPx(context, 12f),
+                        ThemeApplier.dpToPx(context, 12f),
+                        ThemeApplier.dpToPx(context, 12f),
+                        ThemeApplier.dpToPx(context, 12f)
+                    )
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = theme,
+                        fillColor = theme.surfaceColor,
+                        cornerRadiusDp = 0f,
+                        strokeWidthDp = 2f,
+                        strokeColor = theme.borderColor
+                    )
+
+                    addView(TextView(context).apply {
+                        text = if (hasKey) "CRT://AI-ASSIST [OK]" else "CRT://AI-ASSIST [NO_KEY]"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                        setTextColor(if (hasKey) theme.textColor else theme.errorColor)
+                        setTypeface(tf, Typeface.BOLD)
+                        setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
+                    })
+                    addView(TextView(context).apply {
+                        text = "> READY FOR COMMANDS: WEATHER / CALENDAR / NOTES / SCHEDULE / WOL"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setTextColor(theme.secondaryTextColor)
+                        typeface = tf
+                        setLineSpacing(ThemeApplier.dpToPx(context, 3f).toFloat(), 1f)
+                    })
+                    if (!hasKey) {
+                        addView(TextView(context).apply {
+                            text = "> TAP [CFG] TO SAVE PROVIDER API KEY."
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                            setTextColor(theme.accentColor)
+                            typeface = tf
+                            setPadding(0, ThemeApplier.dpToPx(context, 6f), 0, 0)
+                        })
+                    }
+                }
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(
+                        ThemeApplier.dpToPx(context, 14f),
+                        ThemeApplier.dpToPx(context, 12f),
+                        ThemeApplier.dpToPx(context, 14f),
+                        ThemeApplier.dpToPx(context, 12f)
+                    )
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = theme,
+                        fillColor = theme.surfaceColor,
+                        cornerRadiusDp = 2f,
+                        strokeWidthDp = 1f,
+                        strokeColor = theme.borderColor
+                    )
+
+                    addView(TextView(context).apply {
+                        text = if (hasKey) "FIG.01 // SYSTEM SCHEMATIC READY" else "FIG.01 // API KEY REQUIRED"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                        setTextColor(if (hasKey) theme.accentColor else theme.errorColor)
+                        setTypeface(tf, Typeface.BOLD)
+                        setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
+                    })
+                    addView(TextView(context).apply {
+                        text = "SPEC // INPUT -> TOOLS: WEATHER, CALENDAR, SCHEDULE, NOTES, WAKE_LAPTOP"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setTextColor(theme.secondaryTextColor)
+                        typeface = tf
+                        setLineSpacing(ThemeApplier.dpToPx(context, 3f).toFloat(), 1f)
+                    })
+                }
+            }
+
+            AssistantStyle.SAKURA -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(0, ThemeApplier.dpToPx(context, 44f), 0, ThemeApplier.dpToPx(context, 24f))
+
+                    addView(TextView(context).apply {
+                        text = "Hello! How can I help?"
+                        gravity = Gravity.CENTER
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+                        ThemeApplier.styleText(this, theme, bold = true)
+                        setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 16f))
+                    })
+
+                    val chips = listOf(
+                        "Weather today" to true,
+                        "Plans for tomorrow" to true,
+                        "Save a note" to false,
+                        "Wake laptop" to true
+                    )
+                    for (rowPair in chips.chunked(2)) {
+                        val row = LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_HORIZONTAL
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                bottomMargin = ThemeApplier.dpToPx(context, 8f)
+                            }
+                        }
+                        for ((label, autoSubmit) in rowPair) {
+                            val chip = TextView(context).apply {
+                                text = label
+                                gravity = Gravity.CENTER
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                                ThemeApplier.styleText(this, theme)
+                                val padH = ThemeApplier.dpToPx(context, 16f)
+                                val padV = ThemeApplier.dpToPx(context, 10f)
+                                setPadding(padH, padV, padH, padV)
+                                layoutParams = LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT
+                                ).apply {
+                                    val m = ThemeApplier.dpToPx(context, 4f)
+                                    setMargins(m, 0, m, 0)
+                                }
+                                background = ThemeApplier.roundedDrawable(
+                                    context = context,
+                                    fillColor = theme.surfaceColor,
+                                    cornerRadiusDp = 20f,
+                                    strokeWidthDp = 0f
+                                )
+                                setOnClickListener {
+                                    if (autoSubmit) {
+                                        submitCommand(label)
+                                    } else {
+                                        commandInput.setText("Save a note: ")
+                                        commandInput.setSelection(commandInput.text.length)
+                                        focusCommandInput()
+                                    }
+                                }
+                            }
+                            row.addView(chip)
+                        }
+                        addView(row)
+                    }
+
+                    if (!hasKey) {
+                        addView(TextView(context).apply {
+                            text = getString(R.string.missing_key_hint)
+                            gravity = Gravity.CENTER
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                            ThemeApplier.styleText(this, theme, secondary = true)
+                            setPadding(0, ThemeApplier.dpToPx(context, 12f), 0, 0)
+                        })
+                    }
+                }
+            }
+
+            AssistantStyle.NOIR -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(
+                        ThemeApplier.dpToPx(context, 14f),
+                        ThemeApplier.dpToPx(context, 16f),
+                        ThemeApplier.dpToPx(context, 14f),
+                        ThemeApplier.dpToPx(context, 16f)
+                    )
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = theme,
+                        fillColor = theme.surfaceColor,
+                        cornerRadiusDp = 0f,
+                        strokeWidthDp = 1f,
+                        strokeColor = theme.borderColor
+                    )
+
+                    addView(TextView(context).apply {
+                        text = "AI ASSIST"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                        letterSpacing = 0.08f
+                        ThemeApplier.styleText(this, theme, bold = true)
+                        setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
+                    })
+                    addView(TextView(context).apply {
+                        text = if (hasKey) {
+                            "Monochrome workspace ready. Ask a question or run a local tool."
+                        } else {
+                            getString(R.string.missing_key_hint)
+                        }
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                        setLineSpacing(ThemeApplier.dpToPx(context, 3f).toFloat(), 1.05f)
+                        ThemeApplier.styleText(this, theme, secondary = true)
+                    })
+                }
+            }
         }
     }
 
@@ -785,7 +1304,11 @@ class MainActivity : Activity() {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = marginParams(bottomDp = itemSpacingDp(theme))
-            gravity = if (theme.style == AssistantStyle.AI_WEB) Gravity.END else Gravity.START
+            gravity = if (theme.style == AssistantStyle.AI_WEB || theme.style == AssistantStyle.SAKURA) {
+                Gravity.END
+            } else {
+                Gravity.START
+            }
         }
 
         when (theme.style) {
@@ -861,6 +1384,119 @@ class MainActivity : Activity() {
                 val label = TextView(this).apply {
                     this.text = "PROMPT"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 3f))
+                    ThemeApplier.styleText(this, theme, secondary = true, bold = true)
+                }
+                val tv = TextView(this).apply {
+                    this.text = text
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextIsSelectable(true)
+                    ThemeApplier.styleText(this, theme)
+                }
+                card.addView(label)
+                card.addView(tv)
+                wrapper.addView(card)
+            }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                val tv = TextView(this).apply {
+                    this.text = "> $text"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    setTextColor(theme.accentColor)
+                    setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                    setTextIsSelectable(true)
+                }
+                wrapper.addView(tv)
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    val pad = ThemeApplier.dpToPx(context, 10f)
+                    setPadding(pad, pad, pad, pad)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                ThemeApplier.styleSurface(
+                    view = card,
+                    theme = theme,
+                    fillColor = theme.userBubbleColor,
+                    cornerRadiusDp = 2f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+                val label = TextView(this).apply {
+                    this.text = "SPEC // INPUT"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    setTextColor(theme.accentColor)
+                    setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                    setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 3f))
+                }
+                val tv = TextView(this).apply {
+                    this.text = text
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextIsSelectable(true)
+                    ThemeApplier.styleText(this, theme)
+                }
+                card.addView(label)
+                card.addView(tv)
+                wrapper.addView(card)
+            }
+
+            AssistantStyle.SAKURA -> {
+                val maxBubbleWidth = (resources.displayMetrics.widthPixels * 0.80f).toInt()
+                val bubble = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    val padH = ThemeApplier.dpToPx(context, 16f)
+                    val padV = ThemeApplier.dpToPx(context, 11f)
+                    setPadding(padH, padV, padH, padV)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                ThemeApplier.styleSurface(
+                    view = bubble,
+                    theme = theme,
+                    fillColor = theme.userBubbleColor,
+                    cornerRadiusDp = 20f,
+                    strokeWidthDp = 0f
+                )
+                val tv = TextView(this).apply {
+                    this.text = text
+                    maxWidth = maxBubbleWidth
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextIsSelectable(true)
+                    ThemeApplier.styleText(this, theme)
+                }
+                bubble.addView(tv)
+                wrapper.addView(bubble)
+            }
+
+            AssistantStyle.NOIR -> {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    val pad = ThemeApplier.dpToPx(context, 12f)
+                    setPadding(pad, pad, pad, pad)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                ThemeApplier.styleSurface(
+                    view = card,
+                    theme = theme,
+                    fillColor = theme.userBubbleColor,
+                    cornerRadiusDp = 0f,
+                    strokeWidthDp = 1f,
+                    strokeColor = theme.borderColor
+                )
+                val label = TextView(this).apply {
+                    this.text = "USER"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    letterSpacing = 0.08f
                     setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 3f))
                     ThemeApplier.styleText(this, theme, secondary = true, bold = true)
                 }
@@ -987,12 +1623,134 @@ class MainActivity : Activity() {
                     addView(buildReplyBodyView(entry.text, theme))
                 }
             }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = marginParams(bottomDp = itemSpacingDp(theme))
+                    val pad = ThemeApplier.dpToPx(context, 10f)
+                    setPadding(pad, pad, pad, pad)
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = theme,
+                        fillColor = theme.surfaceColor,
+                        cornerRadiusDp = 0f,
+                        strokeWidthDp = 2f,
+                        strokeColor = theme.borderColor
+                    )
+                    for (call in visibleCalls) {
+                        val tag = if (call.ok) "OK" else "ERR"
+                        val timing = if (call.durationMs > 0L) " · ${call.durationMs}ms" else ""
+                        addView(TextView(this@MainActivity).apply {
+                            text = "[$tag] ${call.name}$timing · ${call.summary}"
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                            setTextColor(if (call.ok) theme.accentColor else theme.errorColor)
+                            typeface = Typeface.MONOSPACE
+                            setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
+                        })
+                    }
+                    addView(buildReplyBodyView(entry.text, theme))
+                }
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = marginParams(bottomDp = itemSpacingDp(theme))
+                    val pad = ThemeApplier.dpToPx(context, 12f)
+                    setPadding(pad, pad, pad, pad)
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = theme,
+                        fillColor = theme.surfaceColor,
+                        cornerRadiusDp = 2f,
+                        strokeWidthDp = 1f,
+                        strokeColor = theme.borderColor
+                    )
+
+                    addView(TextView(this@MainActivity).apply {
+                        text = "FIG.01 // OUTPUT"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                        setTextColor(theme.accentColor)
+                        setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                        setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
+                    })
+                    for (call in visibleCalls) {
+                        addView(buildToolPill(call, theme))
+                    }
+                    addView(buildReplyBodyView(entry.text, theme))
+                }
+            }
+
+            AssistantStyle.SAKURA -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = marginParams(bottomDp = itemSpacingDp(theme))
+                    val pad = ThemeApplier.dpToPx(context, 14f)
+                    setPadding(pad, pad, pad, pad)
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = theme,
+                        fillColor = theme.surfaceColor,
+                        cornerRadiusDp = 20f,
+                        strokeWidthDp = 0f
+                    )
+
+                    addView(TextView(this@MainActivity).apply {
+                        text = "AI"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                        setTextColor(theme.accentColor)
+                        setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
+                        setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
+                    })
+                    for (call in visibleCalls) {
+                        addView(buildToolPill(call, theme))
+                    }
+                    addView(buildReplyBodyView(entry.text, theme))
+                }
+            }
+
+            AssistantStyle.NOIR -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = marginParams(bottomDp = itemSpacingDp(theme))
+                    val pad = ThemeApplier.dpToPx(context, 14f)
+                    setPadding(pad, pad, pad, pad)
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = theme,
+                        fillColor = theme.surfaceColor,
+                        cornerRadiusDp = 0f,
+                        strokeWidthDp = 1f,
+                        strokeColor = theme.borderColor
+                    )
+
+                    addView(TextView(this@MainActivity).apply {
+                        text = "ASSISTANT"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                        letterSpacing = 0.08f
+                        setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
+                        ThemeApplier.styleText(this, theme, secondary = true, bold = true)
+                    })
+                    for (call in visibleCalls) {
+                        addView(buildToolPill(call, theme))
+                    }
+                    addView(buildReplyBodyView(entry.text, theme))
+                }
+            }
         }
     }
 
     private fun buildReplyBodyView(text: String, theme: ThemeConfig): TextView = TextView(this).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (theme.style == AssistantStyle.CONSOLE) 13.5f else 15f)
+        setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            when (theme.style) {
+                AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> 13.5f
+                AssistantStyle.BLUEPRINT -> 14f
+                else -> 15f
+            }
+        )
         setLineSpacing(ThemeApplier.dpToPx(context, 4f).toFloat(), 1.08f)
         setTextIsSelectable(true)
         ThemeApplier.styleText(this, theme)
@@ -1000,6 +1758,12 @@ class MainActivity : Activity() {
 
     private fun buildToolPill(call: ToolCallLog, theme: ThemeConfig): TextView {
         val tag = if (call.ok) "ok" else "err"
+        val pillCorner = when (theme.style) {
+            AssistantStyle.NOIR, AssistantStyle.AMBER_PHOSPHOR -> 0f
+            AssistantStyle.BLUEPRINT -> 2f
+            AssistantStyle.SAKURA -> 16f
+            else -> 12f
+        }
         return TextView(this).apply {
             text = "${call.name} · $tag · ${call.summary}"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -1020,7 +1784,9 @@ class MainActivity : Activity() {
             background = ThemeApplier.roundedDrawable(
                 context = context,
                 fillColor = pillFill,
-                cornerRadiusDp = 12f
+                strokeColor = if (theme.style == AssistantStyle.NOIR || theme.style == AssistantStyle.BLUEPRINT) theme.borderColor else 0,
+                cornerRadiusDp = pillCorner,
+                strokeWidthDp = if (theme.style == AssistantStyle.NOIR || theme.style == AssistantStyle.BLUEPRINT) 1f else 0f
             )
             setTextColor(if (call.ok) theme.accentColor else theme.errorColor)
             typeface = ThemeApplier.typefaceFor(theme.style)
@@ -1028,7 +1794,11 @@ class MainActivity : Activity() {
     }
 
     private fun buildErrorView(text: String, theme: ThemeConfig): View {
-        val prefix = if (theme.style == AssistantStyle.CONSOLE) "[ERR] " else "Error: "
+        val prefix = when (theme.style) {
+            AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> "[ERR] "
+            AssistantStyle.BLUEPRINT -> "SYS // ERR: "
+            else -> "Error: "
+        }
         if (theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.MINIMAL) {
             return TextView(this).apply {
                 this.text = "$prefix$text"
@@ -1050,7 +1820,7 @@ class MainActivity : Activity() {
             theme = theme,
             fillColor = ThemeConfig.blendColors(theme.surfaceColor, theme.errorColor, 0.14f),
             strokeColor = theme.errorColor,
-            strokeWidthDp = 1f
+            strokeWidthDp = if (theme.style == AssistantStyle.SAKURA) 0f else theme.style.borderWidthDp.coerceAtLeast(1f)
         )
         card.addView(TextView(this).apply {
             this.text = "$prefix$text"
@@ -1063,7 +1833,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderNotesTab() {
-        val theme = appConfig.themeConfig
+        val theme = appConfig.resolveActiveTheme(this)
         notesLayout.removeAllViews()
         val notes = noteRepository.list()
 
@@ -1083,7 +1853,10 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = marginParams(bottomDp = 10f)
-                val pad = ThemeApplier.dpToPx(context, if (theme.style == AssistantStyle.CONSOLE) 8f else 14f)
+                val pad = ThemeApplier.dpToPx(
+                    context,
+                    if (theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.AMBER_PHOSPHOR) 10f else 14f
+                )
                 setPadding(pad, pad, pad, pad)
             }
             when (theme.style) {
@@ -1105,7 +1878,12 @@ class MainActivity : Activity() {
                         strokeWidthDp = 0f
                     )
                 }
-                AssistantStyle.AI_WEB, AssistantStyle.PAPER -> {
+                AssistantStyle.AI_WEB,
+                AssistantStyle.PAPER,
+                AssistantStyle.AMBER_PHOSPHOR,
+                AssistantStyle.BLUEPRINT,
+                AssistantStyle.SAKURA,
+                AssistantStyle.NOIR -> {
                     ThemeApplier.styleSurface(view = card, theme = theme)
                 }
             }
@@ -1132,9 +1910,12 @@ class MainActivity : Activity() {
 
     private fun itemSpacingDp(theme: ThemeConfig): Float = when (theme.style) {
         AssistantStyle.MINIMAL -> 18f
-        AssistantStyle.CONSOLE -> 10f
-        AssistantStyle.AI_WEB -> 14f
-        AssistantStyle.PAPER -> 14f
+        AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> 10f
+        AssistantStyle.AI_WEB,
+        AssistantStyle.PAPER,
+        AssistantStyle.BLUEPRINT,
+        AssistantStyle.SAKURA,
+        AssistantStyle.NOIR -> 14f
     }
 
     private fun marginParams(bottomDp: Float): LinearLayout.LayoutParams =

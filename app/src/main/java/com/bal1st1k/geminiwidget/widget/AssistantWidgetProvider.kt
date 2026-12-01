@@ -54,51 +54,95 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val appConfig = AppConfig(context)
-            val theme = appConfig.themeConfig
+            val theme = appConfig.resolveActiveTheme(context)
             val provider = appConfig.selectedProvider
             val hasKey = !provider.requiresApiKey || SecureKeyStore(context).hasApiKey(provider)
 
             val shapeRes = shapeDrawableFor(theme.style)
+            val strokeRes = strokeDrawableFor(theme.style)
             val bgAlpha = (theme.safeWidgetAlphaPercent * 255) / 100
             val previewCardAlpha = when (theme.style) {
                 AssistantStyle.MINIMAL -> 0
                 AssistantStyle.CONSOLE -> (bgAlpha * 0.65f).toInt().coerceIn(0, 255)
-                AssistantStyle.AI_WEB, AssistantStyle.PAPER -> bgAlpha
+                AssistantStyle.AI_WEB,
+                AssistantStyle.PAPER,
+                AssistantStyle.AMBER_PHOSPHOR,
+                AssistantStyle.BLUEPRINT,
+                AssistantStyle.SAKURA,
+                AssistantStyle.NOIR -> bgAlpha
             }
             val barAlpha = if (theme.style == AssistantStyle.MINIMAL) {
                 (bgAlpha * 0.55f).toInt().coerceIn(0, 255)
             } else {
                 bgAlpha
             }
+            val strokeRgb = theme.borderColor or 0xFF000000.toInt()
+            val borderAlpha = maxOf(bgAlpha, 180).coerceIn(0, 255)
 
             val views = RemoteViews(context.packageName, R.layout.widget_assistant)
 
-            // Background layers via RemoteViews-safe ImageView resource + color filter + image alpha
-            views.setImageViewResource(R.id.widget_bg, shapeRes)
-            views.setInt(R.id.widget_bg, "setColorFilter", theme.backgroundColor)
-            views.setInt(R.id.widget_bg, "setImageAlpha", bgAlpha)
+            // Background + optional stroke layers via RemoteViews-safe ImageView resources
+            bindLayeredBox(
+                views = views,
+                fillId = R.id.widget_bg,
+                borderId = R.id.widget_bg_border,
+                fillRes = shapeRes,
+                strokeRes = strokeRes,
+                fillColor = theme.backgroundColor,
+                fillAlpha = bgAlpha,
+                borderColor = strokeRgb,
+                borderAlpha = borderAlpha
+            )
 
-            views.setImageViewResource(R.id.widget_preview_bg, shapeRes)
-            views.setInt(R.id.widget_preview_bg, "setColorFilter", theme.surfaceColor)
-            views.setInt(R.id.widget_preview_bg, "setImageAlpha", previewCardAlpha)
+            bindLayeredBox(
+                views = views,
+                fillId = R.id.widget_preview_bg,
+                borderId = R.id.widget_preview_border,
+                fillRes = shapeRes,
+                strokeRes = if (previewCardAlpha > 0) strokeRes else null,
+                fillColor = theme.surfaceColor,
+                fillAlpha = previewCardAlpha,
+                borderColor = strokeRgb,
+                borderAlpha = borderAlpha
+            )
 
-            views.setImageViewResource(R.id.widget_ask_bg, shapeRes)
-            views.setInt(R.id.widget_ask_bg, "setColorFilter", theme.surfaceColor)
-            views.setInt(R.id.widget_ask_bg, "setImageAlpha", barAlpha)
+            bindLayeredBox(
+                views = views,
+                fillId = R.id.widget_ask_bg,
+                borderId = R.id.widget_ask_border,
+                fillRes = shapeRes,
+                strokeRes = strokeRes,
+                fillColor = theme.surfaceColor,
+                fillAlpha = barAlpha,
+                borderColor = strokeRgb,
+                borderAlpha = borderAlpha
+            )
 
-            views.setImageViewResource(R.id.widget_mic_bg, shapeRes)
-            views.setInt(R.id.widget_mic_bg, "setColorFilter", theme.surfaceColor)
-            views.setInt(R.id.widget_mic_bg, "setImageAlpha", barAlpha)
+            bindLayeredBox(
+                views = views,
+                fillId = R.id.widget_mic_bg,
+                borderId = R.id.widget_mic_border,
+                fillRes = shapeRes,
+                strokeRes = strokeRes,
+                fillColor = theme.surfaceColor,
+                fillAlpha = barAlpha,
+                borderColor = strokeRgb,
+                borderAlpha = borderAlpha
+            )
 
             views.setImageViewResource(R.id.widget_notes_bg, shapeRes)
             views.setInt(R.id.widget_notes_bg, "setColorFilter", theme.accentColor)
             views.setInt(R.id.widget_notes_bg, "setImageAlpha", maxOf(bgAlpha, 210))
 
             // Style-specific divider and chrome
-            val showDivider = theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.PAPER
+            val showDivider = theme.style == AssistantStyle.CONSOLE ||
+                theme.style == AssistantStyle.PAPER ||
+                theme.style == AssistantStyle.AMBER_PHOSPHOR ||
+                theme.style == AssistantStyle.BLUEPRINT ||
+                theme.style == AssistantStyle.NOIR
             views.setViewVisibility(R.id.widget_divider, if (showDivider) View.VISIBLE else View.GONE)
             if (showDivider) {
-                val dividerColor = if (theme.style == AssistantStyle.PAPER) theme.textColor else theme.borderColor
+                val dividerColor = if (theme.style == AssistantStyle.PAPER) theme.textColor else strokeRgb
                 views.setInt(R.id.widget_divider, "setColorFilter", dividerColor)
                 views.setInt(R.id.widget_divider, "setImageAlpha", bgAlpha)
             }
@@ -108,9 +152,16 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                 AssistantStyle.AI_WEB -> context.getString(R.string.app_name)
                 AssistantStyle.MINIMAL -> context.getString(R.string.app_name)
                 AssistantStyle.PAPER -> "AI Notebook"
+                AssistantStyle.AMBER_PHOSPHOR -> "CRT://AI-ASSIST"
+                AssistantStyle.BLUEPRINT -> "SYS // READY"
+                AssistantStyle.SAKURA -> context.getString(R.string.app_name)
+                AssistantStyle.NOIR -> "AI ASSIST"
             }
             val badgeText = when (theme.style) {
                 AssistantStyle.CONSOLE -> "[CONSOLE]"
+                AssistantStyle.AMBER_PHOSPHOR -> if (hasKey) "[OK]" else "[NO_KEY]"
+                AssistantStyle.BLUEPRINT -> "FIG.01"
+                AssistantStyle.NOIR -> "NOIR"
                 else -> theme.style.displayName
             }
             val rawPreview = appConfig.lastAssistantPreview.ifBlank {
@@ -120,7 +171,10 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                     context.getString(R.string.missing_key_hint)
                 }
             }
-            val previewText = if (theme.style == AssistantStyle.CONSOLE && !rawPreview.startsWith(">")) {
+            val previewText = if (
+                (theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.AMBER_PHOSPHOR) &&
+                !rawPreview.startsWith(">")
+            ) {
                 "> $rawPreview"
             } else {
                 rawPreview
@@ -131,18 +185,28 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                 AssistantStyle.AI_WEB -> "Message AI..."
                 AssistantStyle.MINIMAL -> "Ask anything..."
                 AssistantStyle.PAPER -> "Write an entry..."
+                AssistantStyle.AMBER_PHOSPHOR -> "> Ask..."
+                AssistantStyle.BLUEPRINT -> "SPEC // INPUT"
+                AssistantStyle.SAKURA -> "Message AI..."
+                AssistantStyle.NOIR -> "Enter prompt..."
             }
 
             views.setTextViewText(R.id.widget_title, titleText)
             views.setTextColor(
                 R.id.widget_title,
-                if (theme.style == AssistantStyle.CONSOLE) theme.accentColor else theme.textColor
+                when (theme.style) {
+                    AssistantStyle.CONSOLE, AssistantStyle.BLUEPRINT -> theme.accentColor
+                    else -> theme.textColor
+                }
             )
 
             views.setTextViewText(R.id.widget_style_badge, badgeText)
             views.setTextColor(
                 R.id.widget_style_badge,
-                if (theme.style == AssistantStyle.CONSOLE) theme.accentColor else theme.secondaryTextColor
+                when (theme.style) {
+                    AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR, AssistantStyle.BLUEPRINT -> theme.accentColor
+                    else -> theme.secondaryTextColor
+                }
             )
 
             views.setTextViewText(R.id.widget_preview, previewText)
@@ -151,21 +215,32 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_ask_text, askPrompt)
             views.setTextColor(R.id.widget_ask_text, theme.hintTextColor)
 
-            val showAskArrow = theme.style == AssistantStyle.AI_WEB
+            val showAskArrow = theme.style == AssistantStyle.AI_WEB ||
+                theme.style == AssistantStyle.SAKURA ||
+                theme.style == AssistantStyle.NOIR
             views.setViewVisibility(R.id.widget_ask_arrow, if (showAskArrow) View.VISIBLE else View.GONE)
             if (showAskArrow) {
+                views.setTextViewText(R.id.widget_ask_arrow, if (theme.style == AssistantStyle.NOIR) "→" else "↑")
                 views.setTextColor(R.id.widget_ask_arrow, theme.accentColor)
             }
 
             views.setTextViewText(
                 R.id.widget_mic_text,
-                if (theme.style == AssistantStyle.CONSOLE) "[MIC]" else context.getString(R.string.btn_mic)
+                when (theme.style) {
+                    AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR, AssistantStyle.BLUEPRINT -> "[MIC]"
+                    AssistantStyle.NOIR -> "MIC"
+                    else -> context.getString(R.string.btn_mic)
+                }
             )
             views.setTextColor(R.id.widget_mic_text, theme.textColor)
 
             views.setTextViewText(
                 R.id.widget_notes_text,
-                if (theme.style == AssistantStyle.CONSOLE) "[NOTES]" else context.getString(R.string.btn_notes)
+                when (theme.style) {
+                    AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR, AssistantStyle.BLUEPRINT -> "[NOTES]"
+                    AssistantStyle.NOIR -> "NOTES"
+                    else -> context.getString(R.string.btn_notes)
+                }
             )
             views.setTextColor(R.id.widget_notes_text, theme.contrastOnAccent)
 
@@ -243,10 +318,46 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             )
         }
 
+        private fun bindLayeredBox(
+            views: RemoteViews,
+            fillId: Int,
+            borderId: Int,
+            fillRes: Int,
+            strokeRes: Int?,
+            fillColor: Int,
+            fillAlpha: Int,
+            borderColor: Int,
+            borderAlpha: Int
+        ) {
+            views.setImageViewResource(fillId, fillRes)
+            views.setInt(fillId, "setColorFilter", fillColor)
+            views.setInt(fillId, "setImageAlpha", fillAlpha)
+
+            if (strokeRes != null && borderAlpha > 0) {
+                views.setViewVisibility(borderId, View.VISIBLE)
+                views.setImageViewResource(borderId, strokeRes)
+                views.setInt(borderId, "setColorFilter", borderColor)
+                views.setInt(borderId, "setImageAlpha", borderAlpha)
+            } else {
+                views.setViewVisibility(borderId, View.GONE)
+            }
+        }
+
         internal fun shapeDrawableFor(style: AssistantStyle): Int = when (style) {
-            AssistantStyle.CONSOLE -> R.drawable.widget_bg_sharp
+            AssistantStyle.AMBER_PHOSPHOR, AssistantStyle.NOIR -> R.drawable.widget_bg_zero
+            AssistantStyle.CONSOLE, AssistantStyle.BLUEPRINT -> R.drawable.widget_bg_sharp
             AssistantStyle.PAPER -> R.drawable.widget_bg_medium
             AssistantStyle.AI_WEB, AssistantStyle.MINIMAL -> R.drawable.widget_bg_soft
+            AssistantStyle.SAKURA -> R.drawable.widget_bg_extra_soft
+        }
+
+        internal fun strokeDrawableFor(style: AssistantStyle): Int? = when (style) {
+            AssistantStyle.AMBER_PHOSPHOR -> R.drawable.widget_stroke_0dp_2dp
+            AssistantStyle.NOIR -> R.drawable.widget_stroke_0dp_1dp
+            AssistantStyle.CONSOLE, AssistantStyle.BLUEPRINT -> R.drawable.widget_stroke_2dp_1dp
+            AssistantStyle.PAPER -> R.drawable.widget_stroke_8dp_1dp
+            AssistantStyle.AI_WEB -> R.drawable.widget_stroke_16dp_1dp
+            AssistantStyle.MINIMAL, AssistantStyle.SAKURA -> null
         }
     }
 }

@@ -13,7 +13,7 @@ Built in pure Kotlin on the standard Android SDK (`HttpURLConnection`, `org.json
 - **Notes & Local Calendar** — save/read/delete notes (`save_note`, `get_notes`, `delete_note`), or automatically route dated/timed tasks into Android `CalendarContract` (`create_calendar_event`, `get_calendar_events`).
 - **Class Schedule & Proactive Alarms** — parse weekly class timetables (with `ODD`/`EVEN` week parity) and trigger exact `AlarmManager` notifications before classes or for one-off reminders (`save_class_schedule`, `get_class_schedule`, `toggle_schedule_reminders`, `schedule_notification`).
 - **Weather & Wake-on-LAN** — Open-Meteo current + multi-day forecast (`get_weather`) and 102-byte UDP Wake-on-LAN (`wake_laptop`).
-- **Customizable Themes** — 4 distinct layout styles (`Console`, `AI Web`, `Minimal`, `Paper`) with custom color overrides and widget opacity.
+- **Customizable Themes & Day/Night Mode** — 8 distinct layout styles (`Console`, `AI Web`, `Minimal`, `Paper`, `Amber Phosphor`, `Blueprint`, `Sakura`, `Noir`) selectable via a visual 2-column theme grid, with per-theme color overrides, widget opacity, quick Day/Night header toggle, and Manual / Follow System / Scheduled switching.
 
 ---
 

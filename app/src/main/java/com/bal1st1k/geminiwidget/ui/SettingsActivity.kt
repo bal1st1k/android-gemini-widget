@@ -1,12 +1,16 @@
 package com.bal1st1k.geminiwidget.ui
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -22,7 +26,9 @@ import com.bal1st1k.geminiwidget.R
 import com.bal1st1k.geminiwidget.config.AiProvider
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.AssistantStyle
+import com.bal1st1k.geminiwidget.config.NightModePolicy
 import com.bal1st1k.geminiwidget.config.ThemeConfig
+import java.util.Locale
 import com.bal1st1k.geminiwidget.network.WakeOnLan
 import com.bal1st1k.geminiwidget.notifications.ReminderScheduler
 import com.bal1st1k.geminiwidget.schedule.JsonScheduleRepository
@@ -58,7 +64,14 @@ class SettingsActivity : Activity() {
     private var draftProvider: AiProvider = AiProvider.GEMINI
 
     // Appearance tab
-    private lateinit var styleButtons: Map<AssistantStyle, Button>
+    private lateinit var dayNightActiveView: TextView
+    private lateinit var modeButtons: Map<NightModePolicy, Button>
+    private lateinit var scheduleHoursLayout: View
+    private lateinit var nightStartHourBtn: Button
+    private lateinit var nightEndHourBtn: Button
+    private lateinit var pickDayThemeBtn: Button
+    private lateinit var pickNightThemeBtn: Button
+    private lateinit var themeGridLayout: LinearLayout
     private lateinit var swatchBg: View
     private lateinit var swatchSurface: View
     private lateinit var swatchText: View
@@ -71,6 +84,11 @@ class SettingsActivity : Activity() {
     private lateinit var widgetAlphaSeek: SeekBar
     private lateinit var previewBg: LinearLayout
     private lateinit var draftTheme: ThemeConfig
+    private var draftNightPolicy: NightModePolicy = NightModePolicy.MANUAL
+    private var draftDayStyle: AssistantStyle = AssistantStyle.SAKURA
+    private var draftNightStyle: AssistantStyle = AssistantStyle.NOIR
+    private var draftNightStartHour: Int = AppConfig.DEFAULT_NIGHT_START_HOUR
+    private var draftNightEndHour: Int = AppConfig.DEFAULT_NIGHT_END_HOUR
 
     // Tools tab
     private lateinit var macInput: EditText
@@ -122,12 +140,18 @@ class SettingsActivity : Activity() {
         keyStatusView = findViewById(R.id.txt_key_status)
         apiKeyInput = findViewById(R.id.edit_api_key)
 
-        styleButtons = mapOf(
-            AssistantStyle.CONSOLE to findViewById(R.id.btn_style_console),
-            AssistantStyle.AI_WEB to findViewById(R.id.btn_style_ai_web),
-            AssistantStyle.MINIMAL to findViewById(R.id.btn_style_minimal),
-            AssistantStyle.PAPER to findViewById(R.id.btn_style_paper)
+        dayNightActiveView = findViewById(R.id.txt_day_night_active)
+        modeButtons = mapOf(
+            NightModePolicy.MANUAL to findViewById(R.id.btn_mode_manual),
+            NightModePolicy.FOLLOW_SYSTEM to findViewById(R.id.btn_mode_system),
+            NightModePolicy.SCHEDULE to findViewById(R.id.btn_mode_schedule)
         )
+        scheduleHoursLayout = findViewById(R.id.layout_night_schedule_hours)
+        nightStartHourBtn = findViewById(R.id.btn_night_start_hour)
+        nightEndHourBtn = findViewById(R.id.btn_night_end_hour)
+        pickDayThemeBtn = findViewById(R.id.btn_pick_day_theme)
+        pickNightThemeBtn = findViewById(R.id.btn_pick_night_theme)
+        themeGridLayout = findViewById(R.id.layout_theme_grid)
         swatchBg = findViewById(R.id.swatch_bg)
         swatchSurface = findViewById(R.id.swatch_surface)
         swatchText = findViewById(R.id.swatch_text)
@@ -171,13 +195,54 @@ class SettingsActivity : Activity() {
         findViewById<View>(R.id.link_key_groq).setOnClickListener { openUrl("https://console.groq.com/keys") }
         findViewById<View>(R.id.link_key_openrouter).setOnClickListener { openUrl("https://openrouter.ai/keys") }
 
-        for ((style, button) in styleButtons) {
+        for ((policy, button) in modeButtons) {
             button.setOnClickListener {
-                draftTheme = appConfig.getThemeForStyle(style)
-                persistAppearanceLive()
+                draftNightPolicy = policy
+                appConfig.nightModePolicy = policy
+                draftTheme = appConfig.resolveActiveTheme(this)
+                AssistantWidgetProvider.updateAllWidgets(this)
                 refreshAppearanceUi()
             }
         }
+
+        nightStartHourBtn.setOnClickListener {
+            TimePickerDialog(
+                this,
+                { _, hourOfDay, _ ->
+                    draftNightStartHour = hourOfDay.coerceIn(0, 23)
+                    appConfig.nightStartHour = draftNightStartHour
+                    if (draftNightPolicy == NightModePolicy.SCHEDULE) {
+                        draftTheme = appConfig.resolveActiveTheme(this)
+                    }
+                    AssistantWidgetProvider.updateAllWidgets(this)
+                    refreshAppearanceUi()
+                },
+                draftNightStartHour,
+                0,
+                true
+            ).show()
+        }
+
+        nightEndHourBtn.setOnClickListener {
+            TimePickerDialog(
+                this,
+                { _, hourOfDay, _ ->
+                    draftNightEndHour = hourOfDay.coerceIn(0, 23)
+                    appConfig.nightEndHour = draftNightEndHour
+                    if (draftNightPolicy == NightModePolicy.SCHEDULE) {
+                        draftTheme = appConfig.resolveActiveTheme(this)
+                    }
+                    AssistantWidgetProvider.updateAllWidgets(this)
+                    refreshAppearanceUi()
+                },
+                draftNightEndHour,
+                0,
+                true
+            ).show()
+        }
+
+        pickDayThemeBtn.setOnClickListener { showStylePickerDialog(isDay = true) }
+        pickNightThemeBtn.setOnClickListener { showStylePickerDialog(isDay = false) }
 
         findViewById<View>(R.id.row_color_bg).setOnClickListener {
             ColorPickerDialog.show(this, "Background color", draftTheme.backgroundColor) { color ->
@@ -382,7 +447,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun persistAppearanceLive() {
-        appConfig.themeConfig = draftTheme
+        appConfig.saveThemeForStyle(draftTheme)
+        if (draftNightPolicy == NightModePolicy.MANUAL) {
+            appConfig.selectedStyle = draftTheme.style
+        }
         AssistantWidgetProvider.updateAllWidgets(this)
     }
 
@@ -400,7 +468,12 @@ class SettingsActivity : Activity() {
         scheduleMinutesInput.setText(scheduleConfig.remindMinutesBefore.toString())
         refreshNotificationsStatus()
 
-        draftTheme = appConfig.themeConfig
+        draftNightPolicy = appConfig.nightModePolicy
+        draftDayStyle = appConfig.dayStyle
+        draftNightStyle = appConfig.nightStyle
+        draftNightStartHour = appConfig.nightStartHour
+        draftNightEndHour = appConfig.nightEndHour
+        draftTheme = appConfig.resolveActiveTheme(this)
         refreshAppearanceUi()
     }
 
@@ -438,18 +511,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshAppearanceUi() {
-        for ((style, button) in styleButtons) {
-            val selected = style == draftTheme.style
-            if (selected) {
-                button.setBackgroundResource(R.drawable.bg_button_primary)
-                button.setTextColor(getColor(R.color.accent_text))
-                button.setTypeface(null, Typeface.BOLD)
-            } else {
-                button.setBackgroundResource(R.drawable.bg_button_ghost)
-                button.setTextColor(getColor(R.color.text_primary))
-                button.setTypeface(null, Typeface.NORMAL)
-            }
-        }
+        refreshDayNightUi()
+        renderThemeGrid()
 
         bindSwatch(swatchBg, hexBg, draftTheme.backgroundColor)
         bindSwatch(swatchSurface, hexSurface, draftTheme.surfaceColor)
@@ -461,6 +524,234 @@ class SettingsActivity : Activity() {
         widgetAlphaLabel.text = "${getString(R.string.label_widget_alpha)}: $alpha%"
 
         renderLivePreview()
+    }
+
+    private fun refreshDayNightUi() {
+        dayNightActiveView.text = "Active: ${draftTheme.style.displayName}"
+
+        for ((policy, button) in modeButtons) {
+            val selected = policy == draftNightPolicy
+            if (selected) {
+                button.setBackgroundResource(R.drawable.bg_button_primary)
+                button.setTextColor(getColor(R.color.accent_text))
+                button.setTypeface(null, Typeface.BOLD)
+            } else {
+                button.setBackgroundResource(R.drawable.bg_button_ghost)
+                button.setTextColor(getColor(R.color.text_primary))
+                button.setTypeface(null, Typeface.NORMAL)
+            }
+        }
+
+        scheduleHoursLayout.visibility = if (draftNightPolicy == NightModePolicy.SCHEDULE) View.VISIBLE else View.GONE
+        nightStartHourBtn.text = String.format(Locale.US, "Start: %02d:00", draftNightStartHour)
+        nightEndHourBtn.text = String.format(Locale.US, "End: %02d:00", draftNightEndHour)
+        pickDayThemeBtn.text = "Day: ${draftDayStyle.displayName}"
+        pickNightThemeBtn.text = "Night: ${draftNightStyle.displayName}"
+    }
+
+    private fun showStylePickerDialog(isDay: Boolean) {
+        val styles = AssistantStyle.values()
+        val labels = styles.map { style ->
+            val tone = if (appConfig.getThemeForStyle(style).isLightBackground) "Light" else "Dark"
+            "${style.displayName} ($tone)"
+        }.toTypedArray()
+        val currentSelection = if (isDay) draftDayStyle else draftNightStyle
+        val checkedIndex = styles.indexOf(currentSelection).coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (isDay) "Select Day Theme" else "Select Night Theme")
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val picked = styles[which]
+                if (isDay) {
+                    draftDayStyle = picked
+                    appConfig.dayStyle = picked
+                } else {
+                    draftNightStyle = picked
+                    appConfig.nightStyle = picked
+                }
+                if (draftNightPolicy != NightModePolicy.MANUAL) {
+                    draftTheme = appConfig.resolveActiveTheme(this)
+                }
+                AssistantWidgetProvider.updateAllWidgets(this)
+                refreshAppearanceUi()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun renderThemeGrid() {
+        themeGridLayout.removeAllViews()
+        val dp2 = ThemeApplier.dpToPx(this, 2.5f)
+        val dp4 = ThemeApplier.dpToPx(this, 4f)
+        val dp6 = ThemeApplier.dpToPx(this, 6f)
+        val dp8 = ThemeApplier.dpToPx(this, 8f)
+        val dp10 = ThemeApplier.dpToPx(this, 10f)
+        val dotSize = ThemeApplier.dpToPx(this, 10f)
+
+        for (pair in AssistantStyle.values().toList().chunked(2)) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp8 }
+            }
+
+            for ((colIdx, style) in pair.withIndex()) {
+                val isSelected = style == draftTheme.style
+                val cardTheme = if (isSelected) draftTheme else appConfig.getThemeForStyle(style)
+                val tf = ThemeApplier.typefaceFor(style)
+
+                val ringFrame = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp2, dp2, dp2, dp2)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (colIdx == 0) marginEnd = dp4 else marginStart = dp4
+                    }
+                    if (isSelected) {
+                        background = ThemeApplier.roundedDrawable(
+                            context = this@SettingsActivity,
+                            fillColor = Color.TRANSPARENT,
+                            strokeColor = 0xFFE6E6EC.toInt(),
+                            cornerRadiusDp = style.cornerRadiusDp + 3f,
+                            strokeWidthDp = 2f
+                        )
+                    }
+                }
+
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp10, dp8, dp10, dp8)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = cardTheme,
+                        fillColor = cardTheme.backgroundColor,
+                        cornerRadiusDp = style.cornerRadiusDp,
+                        strokeWidthDp = style.borderWidthDp,
+                        strokeColor = cardTheme.borderColor
+                    )
+                    setOnClickListener {
+                        draftNightPolicy = NightModePolicy.MANUAL
+                        appConfig.nightModePolicy = NightModePolicy.MANUAL
+                        appConfig.selectedStyle = style
+                        draftTheme = appConfig.getThemeForStyle(style)
+                        persistAppearanceLive()
+                        refreshAppearanceUi()
+                    }
+                }
+
+                // Header row: Theme name + Light/Dark tag
+                val titleRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp6 }
+                }
+
+                titleRow.addView(TextView(this).apply {
+                    text = if (isSelected) "✓ ${style.displayName}" else style.displayName
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    setTextColor(cardTheme.textColor)
+                    setTypeface(tf, Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp4
+                    }
+                })
+
+                val tagLabel = if (cardTheme.isLightBackground) "Light" else "Dark"
+                titleRow.addView(TextView(this).apply {
+                    text = tagLabel
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                    setTextColor(cardTheme.secondaryTextColor)
+                    setTypeface(tf, Typeface.NORMAL)
+                    setPadding(dp6, dp2 / 2, dp6, dp2 / 2)
+                    background = ThemeApplier.roundedDrawable(
+                        context = this@SettingsActivity,
+                        fillColor = cardTheme.surfaceColor,
+                        strokeColor = cardTheme.borderColor,
+                        cornerRadiusDp = minOf(style.cornerRadiusDp, 10f),
+                        strokeWidthDp = if (style.borderWidthDp > 0f) 1f else 0f
+                    )
+                })
+                card.addView(titleRow)
+
+                // Mini surface preview bar: font sample + bg/text/accent color dots
+                val surfaceBar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp8, dp6, dp8, dp6)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    ThemeApplier.styleSurface(
+                        view = this,
+                        theme = cardTheme,
+                        fillColor = cardTheme.surfaceColor,
+                        cornerRadiusDp = minOf(style.cornerRadiusDp, 12f),
+                        strokeWidthDp = style.borderWidthDp,
+                        strokeColor = cardTheme.borderColor
+                    )
+                }
+
+                val fontSample = when (style) {
+                    AssistantStyle.CONSOLE -> ">_ cli"
+                    AssistantStyle.AMBER_PHOSPHOR -> "CRT >_"
+                    AssistantStyle.BLUEPRINT -> "FIG.01"
+                    AssistantStyle.PAPER -> "Aa · Serif"
+                    AssistantStyle.NOIR -> "MONO"
+                    AssistantStyle.AI_WEB, AssistantStyle.MINIMAL, AssistantStyle.SAKURA -> "Aa · Sans"
+                }
+                surfaceBar.addView(TextView(this).apply {
+                    text = fontSample
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    setTextColor(cardTheme.accentColor)
+                    setTypeface(tf, Typeface.BOLD)
+                    maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+
+                val dots = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                for (dotColor in listOf(cardTheme.backgroundColor, cardTheme.textColor, cardTheme.accentColor)) {
+                    dots.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(dotSize, dotSize).apply {
+                            marginStart = dp4
+                        }
+                        background = ThemeApplier.roundedDrawable(
+                            context = this@SettingsActivity,
+                            fillColor = dotColor,
+                            strokeColor = 0x66888888,
+                            cornerRadiusDp = 5f,
+                            strokeWidthDp = 0.75f
+                        )
+                    })
+                }
+                surfaceBar.addView(dots)
+                card.addView(surfaceBar)
+
+                ringFrame.addView(card)
+                row.addView(ringFrame)
+            }
+
+            if (pair.size == 1) {
+                row.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp4 }
+                })
+            }
+            themeGridLayout.addView(row)
+        }
     }
 
     private fun bindSwatch(swatch: View, hexView: TextView, color: Int) {
@@ -489,7 +780,7 @@ class SettingsActivity : Activity() {
             theme = t,
             fillColor = t.backgroundColor,
             cornerRadiusDp = t.style.cornerRadiusDp,
-            strokeWidthDp = 1f,
+            strokeWidthDp = if (t.style == AssistantStyle.SAKURA) 0f else t.style.borderWidthDp.coerceAtLeast(1f),
             strokeColor = t.borderColor
         )
 
@@ -657,6 +948,151 @@ class SettingsActivity : Activity() {
                 formCard.addView(sendBtn)
                 previewBg.addView(formCard)
             }
+
+            AssistantStyle.AMBER_PHOSPHOR -> {
+                previewBg.addView(previewLabel("CRT://AI-ASSIST          [CFG]", 11.5f, t.textColor, tf, bold = true))
+                previewBg.addView(previewDivider(t.borderColor, dp4, dp6, heightDp = 2f))
+                previewBg.addView(previewLabel("> Weather in Kyiv?", 12f, t.accentColor, tf, bold = true))
+                val respCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp8, dp6, dp8, dp6)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = dp4
+                        bottomMargin = dp6
+                    }
+                }
+                ThemeApplier.styleSurface(respCard, t, fillColor = t.surfaceColor, cornerRadiusDp = 0f, strokeWidthDp = 2f)
+                respCard.addView(previewLabel("[OK] get_weather · 180ms", 10.5f, t.accentColor, tf))
+                respCard.addView(previewLabel("Kyiv: +4°C, light rain.", 12f, t.textColor, tf))
+                previewBg.addView(respCard)
+                val bar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp8, dp4, dp8, dp4)
+                }
+                ThemeApplier.styleSurface(bar, t, fillColor = t.surfaceColor, cornerRadiusDp = 0f, strokeWidthDp = 2f)
+                bar.addView(previewLabel("> CRT INPUT...", 11.5f, t.hintTextColor, tf).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                bar.addView(previewLabel("[RUN]", 11.5f, t.textColor, tf, bold = true))
+                previewBg.addView(bar)
+            }
+
+            AssistantStyle.BLUEPRINT -> {
+                previewBg.addView(previewLabel("SPEC // AI-ASSIST    FIG.01", 11f, t.accentColor, tf, bold = true))
+                previewBg.addView(previewDivider(t.borderColor, dp4, dp6))
+                val inCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp8, dp6, dp8, dp6)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp6 }
+                }
+                ThemeApplier.styleSurface(inCard, t, fillColor = t.userBubbleColor, cornerRadiusDp = 2f, strokeWidthDp = 1f)
+                inCard.addView(previewLabel("SPEC // INPUT", 9.5f, t.accentColor, tf, bold = true))
+                inCard.addView(previewLabel("Weather in Kyiv?", 12f, t.textColor, tf))
+                previewBg.addView(inCard)
+                val outCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp8, dp6, dp8, dp6)
+                }
+                ThemeApplier.styleSurface(outCard, t, fillColor = t.surfaceColor, cornerRadiusDp = 2f, strokeWidthDp = 1f)
+                outCard.addView(previewLabel("SYS // READY", 9.5f, t.accentColor, tf, bold = true))
+                outCard.addView(previewLabel("Kyiv: +4°C, light rain.", 12f, t.textColor, tf))
+                previewBg.addView(outCard)
+            }
+
+            AssistantStyle.SAKURA -> {
+                val userRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                    setPadding(0, 0, 0, dp8)
+                }
+                val bubble = TextView(this).apply {
+                    text = "Weather in Kyiv?"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(t.textColor)
+                    typeface = tf
+                    setPadding(dp10, dp6, dp10, dp6)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.userBubbleColor, cornerRadiusDp = 20f)
+                }
+                userRow.addView(bubble)
+                previewBg.addView(userRow)
+
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp10, dp8, dp10, dp8)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp8 }
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.surfaceColor, cornerRadiusDp = 20f)
+                }
+                card.addView(previewLabel("AI", 10.5f, t.accentColor, tf, bold = true, bottomPad = dp4 / 2))
+                card.addView(previewLabel("Kyiv: +4°C, light rain.", 12f, t.textColor, tf))
+                previewBg.addView(card)
+
+                val pillBar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp12, dp6, dp6, dp6)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.surfaceColor, cornerRadiusDp = 24f)
+                }
+                pillBar.addView(previewLabel("Message AI...", 12f, t.hintTextColor, tf).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                pillBar.addView(TextView(this).apply {
+                    text = "↑"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    setTextColor(t.contrastOnAccent)
+                    setTypeface(tf, Typeface.BOLD)
+                    setPadding(dp8, dp4 / 2, dp8, dp4 / 2)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.accentColor, cornerRadiusDp = 20f)
+                })
+                previewBg.addView(pillBar)
+            }
+
+            AssistantStyle.NOIR -> {
+                previewBg.addView(previewLabel("AI ASSIST", 12f, t.textColor, tf, bold = true))
+                previewBg.addView(previewDivider(t.borderColor, dp4, dp8))
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp10, dp8, dp10, dp8)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp8 }
+                }
+                ThemeApplier.styleSurface(card, t, fillColor = t.surfaceColor, cornerRadiusDp = 0f, strokeWidthDp = 1f)
+                card.addView(previewLabel("USER", 9.5f, t.secondaryTextColor, tf, bold = true))
+                card.addView(previewLabel("Weather in Kyiv?", 12f, t.textColor, tf, bottomPad = dp6))
+                card.addView(previewLabel("ASSISTANT", 9.5f, t.secondaryTextColor, tf, bold = true))
+                card.addView(previewLabel("Kyiv: +4°C, light rain.", 12f, t.textColor, tf))
+                previewBg.addView(card)
+
+                val bar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp10, dp6, dp6, dp6)
+                }
+                ThemeApplier.styleSurface(bar, t, fillColor = t.surfaceColor, cornerRadiusDp = 0f, strokeWidthDp = 1f)
+                bar.addView(previewLabel("Enter prompt...", 12f, t.hintTextColor, tf).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                bar.addView(TextView(this).apply {
+                    text = "→"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(t.contrastOnAccent)
+                    setTypeface(tf, Typeface.BOLD)
+                    setPadding(dp8, dp4 / 2, dp8, dp4 / 2)
+                    background = ThemeApplier.roundedDrawable(this@SettingsActivity, t.accentColor, cornerRadiusDp = 0f)
+                })
+                previewBg.addView(bar)
+            }
         }
     }
 
@@ -721,7 +1157,15 @@ class SettingsActivity : Activity() {
         appConfig.wolBroadcastIp = broadcastInput.text.toString()
         appConfig.wolPort = port
         appConfig.defaultCity = defaultCityInput.text.toString()
-        appConfig.themeConfig = draftTheme
+        appConfig.nightModePolicy = draftNightPolicy
+        appConfig.dayStyle = draftDayStyle
+        appConfig.nightStyle = draftNightStyle
+        appConfig.nightStartHour = draftNightStartHour
+        appConfig.nightEndHour = draftNightEndHour
+        appConfig.saveThemeForStyle(draftTheme)
+        if (draftNightPolicy == NightModePolicy.MANUAL) {
+            appConfig.selectedStyle = draftTheme.style
+        }
 
         val scheduleConfig = scheduleRepository.loadConfig()
         val minutes = scheduleMinutesInput.text.toString().trim().toIntOrNull()?.coerceIn(0, 180)
