@@ -50,7 +50,8 @@ class WeatherApiException(message: String, cause: Throwable? = null) : Exception
 class OpenMeteoClient(
     private val transport: HttpGetTransport = UrlConnectionHttpTransport(),
     private val geocodingBaseUrl: String = DEFAULT_GEOCODING_URL,
-    private val forecastBaseUrl: String = DEFAULT_FORECAST_URL
+    private val forecastBaseUrl: String = DEFAULT_FORECAST_URL,
+    private val languageProvider: () -> String = { DEFAULT_GEOCODING_LANGUAGE }
 ) {
 
     fun getWeather(city: String, days: Int = DEFAULT_FORECAST_DAYS): WeatherForecast {
@@ -64,7 +65,9 @@ class OpenMeteoClient(
 
     fun geocode(city: String): GeocodedLocation {
         val encodedName = URLEncoder.encode(city.trim(), StandardCharsets.UTF_8.name())
-        val url = "$geocodingBaseUrl?name=$encodedName&count=1&language=ru&format=json"
+        val lang = languageProvider().trim().ifEmpty { DEFAULT_GEOCODING_LANGUAGE }
+        val encodedLang = URLEncoder.encode(lang, StandardCharsets.UTF_8.name())
+        val url = "$geocodingBaseUrl?name=$encodedName&count=1&language=$encodedLang&format=json"
         val json = executeGetJson(url, "Open-Meteo geocoding")
 
         val results = json.optJSONArray("results")
@@ -159,6 +162,7 @@ class OpenMeteoClient(
     companion object {
         const val DEFAULT_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
         const val DEFAULT_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+        const val DEFAULT_GEOCODING_LANGUAGE = "en"
         const val DEFAULT_FORECAST_DAYS = 3
         const val MAX_FORECAST_DAYS = 16
 

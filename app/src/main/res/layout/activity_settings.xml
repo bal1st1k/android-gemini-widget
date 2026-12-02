@@ -335,6 +335,79 @@
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:paddingBottom="6dp"
+                    android:text="Response Language"
+                    android:textColor="@color/text_muted"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_lang_auto"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_button_primary"
+                        android:minWidth="0dp"
+                        android:stateListAnimator="@null"
+                        android:text="Auto"
+                        android:textAllCaps="false"
+                        android:textColor="@color/accent_text"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btn_lang_en"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="2dp"
+                        android:layout_marginEnd="2dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_button_ghost"
+                        android:minWidth="0dp"
+                        android:stateListAnimator="@null"
+                        android:text="English"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btn_lang_ru"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="2dp"
+                        android:layout_marginEnd="2dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_button_ghost"
+                        android:minWidth="0dp"
+                        android:stateListAnimator="@null"
+                        android:text="Russian"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btn_lang_uk"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_button_ghost"
+                        android:minWidth="0dp"
+                        android:stateListAnimator="@null"
+                        android:text="Ukrainian"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
                 <!-- Free API Keys Guide Card -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -886,6 +959,32 @@
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_muted"
                     android:textSize="14sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_surface_border"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <CheckBox
+                        android:id="@+id/check_include_holidays"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Include holiday calendars"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="32dp"
+                        android:paddingTop="2dp"
+                        android:text="Include subscribed read-only holiday calendars (Holidays / Свята / Праздники) in calendar queries"
+                        android:textColor="@color/text_muted"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- TAB 4: SCHEDULE -->

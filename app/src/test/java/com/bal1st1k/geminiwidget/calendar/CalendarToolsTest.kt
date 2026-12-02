@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.calendar
 
+import android.provider.CalendarContract
 import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
 import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
 import org.json.JSONObject
@@ -120,5 +121,54 @@ class CalendarToolsTest {
         assertFalse(getResult.ok)
         assertTrue(getResult.payload.getBoolean("permission_required"))
         assertTrue(getResult.payload.getString("error").contains("READ_CALENDAR"))
+    }
+
+    @Test
+    fun holidayCalendarFilter_excludesSubscribedHolidayCalendarsByDefaultAndKeepsPersonal() {
+        val googleHoliday = AndroidCalendarClient.CalendarMetadata(
+            id = 10L,
+            displayName = "Holidays in Ukraine",
+            ownerAccount = "en.ukrainian#holiday@group.v.calendar.google.com",
+            accessLevel = CalendarContract.Calendars.CAL_ACCESS_READ
+        )
+        val localizedUaHoliday = AndroidCalendarClient.CalendarMetadata(
+            id = 11L,
+            displayName = "Свята в Україні",
+            ownerAccount = "uk.ukrainian@example.com",
+            accessLevel = CalendarContract.Calendars.CAL_ACCESS_READ
+        )
+        val localizedRuHoliday = AndroidCalendarClient.CalendarMetadata(
+            id = 12L,
+            displayName = "Праздники",
+            ownerAccount = "ru.holidays@example.com",
+            accessLevel = CalendarContract.Calendars.CAL_ACCESS_READ
+        )
+        val personalCalendar = AndroidCalendarClient.CalendarMetadata(
+            id = 1L,
+            displayName = "Personal",
+            ownerAccount = "user@gmail.com",
+            accessLevel = CalendarContract.Calendars.CAL_ACCESS_OWNER
+        )
+        val writableWorkCalendarWithHolidayWord = AndroidCalendarClient.CalendarMetadata(
+            id = 2L,
+            displayName = "Team Holiday Planning",
+            ownerAccount = "team@company.com",
+            accessLevel = CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR
+        )
+
+        assertTrue(AndroidCalendarClient.isHolidayCalendar(googleHoliday))
+        assertTrue(AndroidCalendarClient.isHolidayCalendar(localizedUaHoliday))
+        assertTrue(AndroidCalendarClient.isHolidayCalendar(localizedRuHoliday))
+        assertFalse(AndroidCalendarClient.isHolidayCalendar(personalCalendar))
+        assertFalse(AndroidCalendarClient.isHolidayCalendar(writableWorkCalendarWithHolidayWord))
+
+        assertFalse(AndroidCalendarClient.shouldIncludeCalendar(googleHoliday, includeHolidayCalendars = false))
+        assertFalse(AndroidCalendarClient.shouldIncludeCalendar(localizedUaHoliday, includeHolidayCalendars = false))
+        assertFalse(AndroidCalendarClient.shouldIncludeCalendar(localizedRuHoliday, includeHolidayCalendars = false))
+        assertTrue(AndroidCalendarClient.shouldIncludeCalendar(personalCalendar, includeHolidayCalendars = false))
+        assertTrue(AndroidCalendarClient.shouldIncludeCalendar(writableWorkCalendarWithHolidayWord, includeHolidayCalendars = false))
+
+        assertTrue(AndroidCalendarClient.shouldIncludeCalendar(googleHoliday, includeHolidayCalendars = true))
+        assertTrue(AndroidCalendarClient.shouldIncludeCalendar(localizedUaHoliday, includeHolidayCalendars = true))
     }
 }

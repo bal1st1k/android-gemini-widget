@@ -83,7 +83,7 @@ class OpenMeteoClientTest {
         val geocodeUrl = transport.recordedUrls[0]
         assertTrue(geocodeUrl.contains("name=New+York"))
         assertTrue(geocodeUrl.contains("count=1"))
-        assertTrue(geocodeUrl.contains("language=ru"))
+        assertTrue(geocodeUrl.contains("language=en"))
         assertTrue(geocodeUrl.contains("format=json"))
 
         val forecastUrl = transport.recordedUrls[1]
@@ -182,5 +182,17 @@ class OpenMeteoClientTest {
 
         assertFalse(result.ok)
         assertTrue(transport.recordedUrls.isEmpty())
+    }
+
+    @Test
+    fun geocode_respectsConfiguredLanguageProvider() {
+        val transport = FakeGetTransport {
+            HttpResponse(200, sampleGeocodeJson(name = "Kyiv"))
+        }
+        val client = OpenMeteoClient(transport = transport, languageProvider = { "uk" })
+
+        client.geocode("Kyiv")
+
+        assertTrue(transport.recordedUrls[0].contains("language=uk"))
     }
 }

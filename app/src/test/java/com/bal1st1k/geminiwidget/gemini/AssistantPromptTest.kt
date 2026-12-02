@@ -1,5 +1,7 @@
 package com.bal1st1k.geminiwidget.gemini
 
+import com.bal1st1k.geminiwidget.config.ResponseLanguage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -42,5 +44,36 @@ class AssistantPromptTest {
         assertTrue(prompt.contains("call create_calendar_event"))
         assertTrue(prompt.contains("schedule_notification"))
         assertTrue(prompt.contains("NO date, day, or time -> call save_note"))
+    }
+
+    @Test
+    fun buildSystemInstruction_explicitLanguagesInjectStrictOverrideTopAndBottom() {
+        val fixedNow = ZonedDateTime.of(2026, 12, 2, 10, 0, 0, 0, ZoneId.of("Europe/Kyiv"))
+
+        for (lang in listOf(ResponseLanguage.ENGLISH, ResponseLanguage.RUSSIAN, ResponseLanguage.UKRAINIAN)) {
+            val prompt = AssistantPrompt.buildSystemInstruction(fixedNow, lang)
+            val expectedRule = AssistantPrompt.buildLanguageRule(lang)
+            val label = lang.englishLabel!!
+
+            assertTrue(prompt.startsWith(expectedRule))
+            assertTrue(prompt.endsWith(expectedRule))
+            assertTrue(expectedRule.contains("STRICT LANGUAGE RULE"))
+            assertTrue(expectedRule.contains("strictly in $label"))
+            assertTrue(expectedRule.contains("Europe/Kyiv"))
+        }
+    }
+
+    @Test
+    fun buildSystemInstruction_autoModeEnforcesLatestUserPromptLanguageWithoutTimezoneBias() {
+        val fixedNow = ZonedDateTime.of(2026, 12, 2, 10, 0, 0, 0, ZoneId.of("Europe/Kyiv"))
+        val prompt = AssistantPrompt.buildSystemInstruction(fixedNow, ResponseLanguage.AUTO)
+        val expectedRule = AssistantPrompt.buildLanguageRule(ResponseLanguage.AUTO)
+
+        assertTrue(prompt.startsWith(expectedRule))
+        assertTrue(prompt.endsWith(expectedRule))
+        assertTrue(expectedRule.contains("Match ONLY the language of the user's latest prompt"))
+        assertTrue(expectedRule.contains("Do NOT switch language based on device timezone (Europe/Kyiv)"))
+        assertEquals(ResponseLanguage.AUTO, ResponseLanguage.fromName("unknown_value"))
+        assertEquals(ResponseLanguage.ENGLISH, ResponseLanguage.fromName("english"))
     }
 }

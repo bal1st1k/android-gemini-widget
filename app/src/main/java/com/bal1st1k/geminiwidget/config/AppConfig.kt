@@ -86,6 +86,27 @@ enum class NightModePolicy(val displayName: String) {
 }
 
 /**
+ * Preferred response language for AI Assist replies and weather geocoding.
+ */
+enum class ResponseLanguage(
+    val displayName: String,
+    val englishLabel: String?,
+    val geocodingLangCode: String
+) {
+    AUTO(displayName = "Auto", englishLabel = null, geocodingLangCode = "en"),
+    ENGLISH(displayName = "English", englishLabel = "English", geocodingLangCode = "en"),
+    RUSSIAN(displayName = "Russian", englishLabel = "Russian", geocodingLangCode = "ru"),
+    UKRAINIAN(displayName = "Ukrainian", englishLabel = "Ukrainian", geocodingLangCode = "uk");
+
+    companion object {
+        fun fromName(raw: String?): ResponseLanguage {
+            if (raw.isNullOrBlank()) return AUTO
+            return values().firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: AUTO
+        }
+    }
+}
+
+/**
  * Stores non-secret runtime settings for AI Assist (provider, models, WoL, weather city, theme).
  */
 class AppConfig(context: Context) {
@@ -157,6 +178,18 @@ class AppConfig(context: Context) {
             ?.takeIf { it.isNotBlank() } ?: DEFAULT_CITY
         set(value) {
             prefs.edit().putString(KEY_DEFAULT_CITY, value.trim().ifEmpty { DEFAULT_CITY }).apply()
+        }
+
+    var responseLanguage: ResponseLanguage
+        get() = ResponseLanguage.fromName(prefs.getString(KEY_RESPONSE_LANGUAGE, ResponseLanguage.AUTO.name))
+        set(value) {
+            prefs.edit().putString(KEY_RESPONSE_LANGUAGE, value.name).apply()
+        }
+
+    var includeHolidayCalendars: Boolean
+        get() = prefs.getBoolean(KEY_INCLUDE_HOLIDAY_CALENDARS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_INCLUDE_HOLIDAY_CALENDARS, value).apply()
         }
 
     var selectedStyle: AssistantStyle
@@ -275,6 +308,8 @@ class AppConfig(context: Context) {
         private const val KEY_WOL_BROADCAST_IP = "wol_broadcast_ip"
         private const val KEY_WOL_PORT = "wol_port"
         private const val KEY_DEFAULT_CITY = "default_city"
+        private const val KEY_RESPONSE_LANGUAGE = "response_language"
+        private const val KEY_INCLUDE_HOLIDAY_CALENDARS = "include_holiday_calendars"
         private const val KEY_ACTIVE_STYLE = "active_assistant_style"
         private const val KEY_NIGHT_MODE_POLICY = "night_mode_policy"
         private const val KEY_DAY_STYLE = "day_assistant_style"

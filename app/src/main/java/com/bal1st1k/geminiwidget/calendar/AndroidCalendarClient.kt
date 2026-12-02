@@ -15,6 +15,7 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.util.Locale
 
 data class CreatedCalendarEvent(
     val eventId: Long,
@@ -67,7 +68,8 @@ interface CalendarClient {
  * Local Android [CalendarContract] client (zero-dependency, no OAuth).
  */
 class AndroidCalendarClient(
-    private val context: Context
+    private val context: Context,
+    private val includeHolidayCalendarsProvider: () -> Boolean = { false }
 ) : CalendarClient {
 
     override fun createEvent(
@@ -157,19 +159,29 @@ class AndroidCalendarClient(
             .toInstant()
             .toEpochMilli()
 
+        val includeHolidays = includeHolidayCalendarsProvider()
+        val allowedCalendarIds = if (includeHolidays) {
+            null
+        } else {
+            queryAllowedCalendarIds(includeHolidays = false)
+        }
+
         val uriBuilder = CalendarContract.Instances.CONTENT_URI.buildUpon()
         ContentUris.appendId(uriBuilder, windowStartMillis)
         ContentUris.appendId(uriBuilder, windowEndMillis)
 
         val projection = arrayOf(
             CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.CALENDAR_ID,
             CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.EVENT_LOCATION,
             CalendarContract.Instances.DESCRIPTION,
-            CalendarContract.Instances.CALENDAR_DISPLAY_NAME
+            CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Instances.OWNER_ACCOUNT,
+            CalendarContract.Instances.CALENDAR_ACCESS_LEVEL
         )
 
         val events = mutableListOf<CalendarEventItem>()
@@ -181,6 +193,7 @@ class AndroidCalendarClient(
             "${CalendarContract.Instances.BEGIN} ASC"
         )?.use { cursor ->
             val idxEventId = cursor.getColumnIndex(CalendarContract.Instances.EVENT_ID)
+            val idxCalendarId = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_ID)
             val idxTitle = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
             val idxBegin = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
             val idxEnd = cursor.getColumnIndex(CalendarContract.Instances.END)
@@ -188,8 +201,34 @@ class AndroidCalendarClient(
             val idxLocation = cursor.getColumnIndex(CalendarContract.Instances.EVENT_LOCATION)
             val idxDescription = cursor.getColumnIndex(CalendarContract.Instances.DESCRIPTION)
             val idxCalendarName = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
+            val idxOwnerAccount = cursor.getColumnIndex(CalendarContract.Instances.OWNER_ACCOUNT)
+            val idxAccessLevel = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_ACCESS_LEVEL)
 
             while (cursor.moveToNext()) {
+                val calendarId = if (idxCalendarId >= 0) cursor.getLong(idxCalendarId) else -1L
+                val calendarName = if (idxCalendarName >= 0) cursor.getString(idxCalendarName)?.takeIf { it.isNotBlank() } else null
+                val ownerAccount = if (idxOwnerAccount >= 0) cursor.getString(idxOwnerAccount).orEmpty() else ""
+                val accessLevel = if (idxAccessLevel >= 0 && !cursor.isNull(idxAccessLevel)) {
+                    cursor.getInt(idxAccessLevel)
+                } else {
+                    CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR
+                }
+
+                if (!includeHolidays) {
+                    if (allowedCalendarIds != null && calendarId >= 0L && calendarId !in allowedCalendarIds) {
+                        continue
+                    }
+                    val rowMeta = CalendarMetadata(
+                        id = calendarId,
+                        displayName = calendarName.orEmpty(),
+                        ownerAccount = ownerAccount,
+                        accessLevel = accessLevel
+                    )
+                    if (!shouldIncludeCalendar(rowMeta, includeHolidayCalendars = false)) {
+                        continue
+                    }
+                }
+
                 val eventId = if (idxEventId >= 0) cursor.getLong(idxEventId) else 0L
                 val title = if (idxTitle >= 0) cursor.getString(idxTitle).orEmpty() else ""
                 val beginMillis = if (idxBegin >= 0) cursor.getLong(idxBegin) else 0L
@@ -197,7 +236,6 @@ class AndroidCalendarClient(
                 val isAllDay = idxAllDay >= 0 && cursor.getInt(idxAllDay) == 1
                 val location = if (idxLocation >= 0) cursor.getString(idxLocation)?.takeIf { it.isNotBlank() } else null
                 val description = if (idxDescription >= 0) cursor.getString(idxDescription)?.takeIf { it.isNotBlank() } else null
-                val calendarName = if (idxCalendarName >= 0) cursor.getString(idxCalendarName)?.takeIf { it.isNotBlank() } else null
 
                 events.add(
                     CalendarEventItem(
@@ -214,6 +252,47 @@ class AndroidCalendarClient(
             }
         }
         return events
+    }
+
+    private fun queryAllowedCalendarIds(includeHolidays: Boolean): Set<Long>? {
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.OWNER_ACCOUNT,
+            CalendarContract.Calendars.ACCOUNT_NAME,
+            CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL
+        )
+        val cursor = context.contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            projection,
+            null,
+            null,
+            null
+        ) ?: return null
+
+        val allowed = mutableSetOf<Long>()
+        cursor.use { c ->
+            val idxId = c.getColumnIndex(CalendarContract.Calendars._ID)
+            val idxName = c.getColumnIndex(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
+            val idxOwner = c.getColumnIndex(CalendarContract.Calendars.OWNER_ACCOUNT)
+            val idxAccount = c.getColumnIndex(CalendarContract.Calendars.ACCOUNT_NAME)
+            val idxAccess = c.getColumnIndex(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
+
+            while (c.moveToNext()) {
+                val id = if (idxId >= 0) c.getLong(idxId) else continue
+                val meta = CalendarMetadata(
+                    id = id,
+                    displayName = if (idxName >= 0) c.getString(idxName).orEmpty() else "",
+                    ownerAccount = if (idxOwner >= 0) c.getString(idxOwner).orEmpty() else "",
+                    accountName = if (idxAccount >= 0) c.getString(idxAccount).orEmpty() else "",
+                    accessLevel = if (idxAccess >= 0 && !c.isNull(idxAccess)) c.getInt(idxAccess) else 0
+                )
+                if (shouldIncludeCalendar(meta, includeHolidays)) {
+                    allowed.add(id)
+                }
+            }
+        }
+        return allowed
     }
 
     private fun requireCalendarPermission(write: Boolean) {
@@ -303,9 +382,46 @@ class AndroidCalendarClient(
         val endIsoFormatted: String
     )
 
+    internal data class CalendarMetadata(
+        val id: Long,
+        val displayName: String,
+        val ownerAccount: String,
+        val accountName: String = "",
+        val accessLevel: Int
+    )
+
     companion object {
         private const val MAX_QUERY_DAYS = 31
         private const val GOOGLE_ACCOUNT_TYPE = "com.google"
+        private val HOLIDAY_KEYWORDS = listOf(
+            "holiday",
+            "holidays",
+            "свята",
+            "свято",
+            "праздник",
+            "праздники"
+        )
+
+        internal fun isHolidayCalendar(meta: CalendarMetadata): Boolean {
+            val owner = meta.ownerAccount.lowercase(Locale.ROOT)
+            val account = meta.accountName.lowercase(Locale.ROOT)
+            val name = meta.displayName.lowercase(Locale.ROOT)
+
+            if (owner.contains("#holiday@group.v.calendar.google.com") ||
+                owner.contains("#holiday@") ||
+                account.contains("#holiday@")
+            ) {
+                return true
+            }
+
+            val isReadOnly = meta.accessLevel < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR
+            return isReadOnly && HOLIDAY_KEYWORDS.any { kw -> name.contains(kw) || owner.contains(kw) }
+        }
+
+        internal fun shouldIncludeCalendar(
+            meta: CalendarMetadata,
+            includeHolidayCalendars: Boolean
+        ): Boolean = includeHolidayCalendars || !isHolidayCalendar(meta)
 
         private fun calendarScore(c: CalendarCandidate): Int {
             var score = 0

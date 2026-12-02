@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.gemini
 
+import com.bal1st1k.geminiwidget.config.ResponseLanguage
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -11,17 +12,31 @@ import java.util.Locale
 object AssistantPrompt {
 
     val SYSTEM_INSTRUCTION: String
-        get() = buildSystemInstruction(ZonedDateTime.now())
+        get() = buildSystemInstruction(ZonedDateTime.now(), ResponseLanguage.AUTO)
 
-    fun buildSystemInstruction(now: ZonedDateTime): String {
+    fun buildLanguageRule(responseLanguage: ResponseLanguage): String =
+        when (val target = responseLanguage.englishLabel) {
+            null ->
+                "STRICT LANGUAGE RULE: Match ONLY the language of the user's latest prompt. Do NOT switch language based on device timezone (Europe/Kyiv), default city name, calendar event languages, notes, or tool JSON outputs — if the user asks in English, respond 100% in English even when tool results contain Ukrainian or Russian text."
+            else ->
+                "STRICT LANGUAGE RULE: You MUST write your entire final response strictly in $target, regardless of the user's prompt language, device timezone (Europe/Kyiv), city names, calendar event languages, or tool JSON values. Translate any tool data into $target."
+        }
+
+    fun buildSystemInstruction(
+        now: ZonedDateTime,
+        responseLanguage: ResponseLanguage = ResponseLanguage.AUTO
+    ): String {
         val dateStr = now.toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val dayOfWeek = now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
         val timezoneId = now.zone.id
         val isoNow = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        val languageRule = buildLanguageRule(responseLanguage)
 
         return """
+            $languageRule
+
             You are AI Assist, a minimalist Android command assistant.
-            Your job is to interpret user commands, invoke the matching tool via function calling, and report the outcome concisely in plain text (no Markdown formatting) in the same language as the user's message.
+            Your job is to interpret user commands, invoke the matching tool via function calling, and report the outcome concisely in plain text (no Markdown formatting) following the STRICT LANGUAGE RULE above and below.
 
             Current device date and time context:
             - Date: $dateStr
@@ -78,6 +93,8 @@ object AssistantPrompt {
                 - Omit 'city' if the user did not specify a city so the configured default city is used; pass 'city' if a city is named.
 
             If the request does not match any tool, respond briefly and mention the available commands (wake laptop, notes, calendar, class schedule & reminders, push reminders, weather).
+
+            $languageRule
         """.trimIndent()
     }
 }

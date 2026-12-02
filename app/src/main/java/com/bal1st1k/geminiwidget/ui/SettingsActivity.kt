@@ -27,6 +27,7 @@ import com.bal1st1k.geminiwidget.config.AiProvider
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.config.NightModePolicy
+import com.bal1st1k.geminiwidget.config.ResponseLanguage
 import com.bal1st1k.geminiwidget.config.ThemeConfig
 import java.util.Locale
 import com.bal1st1k.geminiwidget.network.WakeOnLan
@@ -61,7 +62,9 @@ class SettingsActivity : Activity() {
     private lateinit var apiKeyLabel: TextView
     private lateinit var keyStatusView: TextView
     private lateinit var apiKeyInput: EditText
+    private lateinit var languageButtons: Map<ResponseLanguage, Button>
     private var draftProvider: AiProvider = AiProvider.GEMINI
+    private var draftLanguage: ResponseLanguage = ResponseLanguage.AUTO
 
     // Appearance tab
     private lateinit var dayNightActiveView: TextView
@@ -95,6 +98,7 @@ class SettingsActivity : Activity() {
     private lateinit var broadcastInput: EditText
     private lateinit var portInput: EditText
     private lateinit var defaultCityInput: EditText
+    private lateinit var includeHolidaysCheck: CheckBox
 
     // Schedule tab
     private lateinit var notificationsStatusView: TextView
@@ -139,6 +143,12 @@ class SettingsActivity : Activity() {
         apiKeyLabel = findViewById(R.id.txt_api_key_label)
         keyStatusView = findViewById(R.id.txt_key_status)
         apiKeyInput = findViewById(R.id.edit_api_key)
+        languageButtons = mapOf(
+            ResponseLanguage.AUTO to findViewById(R.id.btn_lang_auto),
+            ResponseLanguage.ENGLISH to findViewById(R.id.btn_lang_en),
+            ResponseLanguage.RUSSIAN to findViewById(R.id.btn_lang_ru),
+            ResponseLanguage.UKRAINIAN to findViewById(R.id.btn_lang_uk)
+        )
 
         dayNightActiveView = findViewById(R.id.txt_day_night_active)
         modeButtons = mapOf(
@@ -168,6 +178,7 @@ class SettingsActivity : Activity() {
         broadcastInput = findViewById(R.id.edit_broadcast)
         portInput = findViewById(R.id.edit_port)
         defaultCityInput = findViewById(R.id.edit_default_city)
+        includeHolidaysCheck = findViewById(R.id.check_include_holidays)
 
         notificationsStatusView = findViewById(R.id.txt_notifications_status)
         allowAlarmsButton = findViewById(R.id.btn_allow_alarms)
@@ -183,6 +194,18 @@ class SettingsActivity : Activity() {
 
         for ((provider, button) in providerButtons) {
             button.setOnClickListener { selectProvider(provider) }
+        }
+
+        for ((language, button) in languageButtons) {
+            button.setOnClickListener {
+                draftLanguage = language
+                appConfig.responseLanguage = language
+                refreshLanguageUi()
+            }
+        }
+
+        includeHolidaysCheck.setOnCheckedChangeListener { _, isChecked ->
+            appConfig.includeHolidayCalendars = isChecked
         }
 
         findViewById<Button>(R.id.btn_clear_key).setOnClickListener {
@@ -454,14 +477,32 @@ class SettingsActivity : Activity() {
         AssistantWidgetProvider.updateAllWidgets(this)
     }
 
+    private fun refreshLanguageUi() {
+        for ((language, button) in languageButtons) {
+            val selected = language == draftLanguage
+            if (selected) {
+                button.setBackgroundResource(R.drawable.bg_button_primary)
+                button.setTextColor(getColor(R.color.accent_text))
+                button.setTypeface(null, Typeface.BOLD)
+            } else {
+                button.setBackgroundResource(R.drawable.bg_button_ghost)
+                button.setTextColor(getColor(R.color.text_primary))
+                button.setTypeface(null, Typeface.NORMAL)
+            }
+        }
+    }
+
     private fun loadValues() {
         draftProvider = appConfig.selectedProvider
         refreshProviderUi()
+        draftLanguage = appConfig.responseLanguage
+        refreshLanguageUi()
 
         macInput.setText(appConfig.laptopMac)
         broadcastInput.setText(appConfig.wolBroadcastIp)
         portInput.setText(appConfig.wolPort.toString())
         defaultCityInput.setText(appConfig.defaultCity)
+        includeHolidaysCheck.isChecked = appConfig.includeHolidayCalendars
 
         val scheduleConfig = scheduleRepository.loadConfig()
         scheduleRemindersCheck.isChecked = scheduleConfig.enabled
@@ -1152,11 +1193,13 @@ class SettingsActivity : Activity() {
 
         appConfig.selectedProvider = draftProvider
         saveProviderFieldsToConfig(draftProvider)
+        appConfig.responseLanguage = draftLanguage
 
         appConfig.laptopMac = mac
         appConfig.wolBroadcastIp = broadcastInput.text.toString()
         appConfig.wolPort = port
         appConfig.defaultCity = defaultCityInput.text.toString()
+        appConfig.includeHolidayCalendars = includeHolidaysCheck.isChecked
         appConfig.nightModePolicy = draftNightPolicy
         appConfig.dayStyle = draftDayStyle
         appConfig.nightStyle = draftNightStyle

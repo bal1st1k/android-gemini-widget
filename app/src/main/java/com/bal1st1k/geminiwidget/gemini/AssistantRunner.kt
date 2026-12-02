@@ -28,6 +28,7 @@ import com.bal1st1k.geminiwidget.tools.WakeLaptopTool
 import com.bal1st1k.geminiwidget.weather.OpenMeteoClient
 import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
 import java.io.File
+import java.time.ZonedDateTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -176,8 +177,14 @@ class AssistantRunner internal constructor(
             val httpTransport = UrlConnectionHttpTransport()
             val geminiClient = GeminiInteractionsClient(httpTransport)
             val openAiClient = OpenAiCompatibleClient(httpTransport)
-            val weatherClient = OpenMeteoClient(httpTransport)
-            val calendarClient = AndroidCalendarClient(appContext)
+            val weatherClient = OpenMeteoClient(
+                transport = httpTransport,
+                languageProvider = { appConfig.responseLanguage.geocodingLangCode }
+            )
+            val calendarClient = AndroidCalendarClient(
+                context = appContext,
+                includeHolidayCalendarsProvider = { appConfig.includeHolidayCalendars }
+            )
             val mainHandler = Handler(Looper.getMainLooper())
 
             val toolRegistry = ToolRegistry(
@@ -214,6 +221,9 @@ class AssistantRunner internal constructor(
                 apiKeyProvider = { provider -> secureKeyStore.getApiKey(provider) },
                 modelProvider = { provider -> appConfig.getModelForProvider(provider) },
                 previewWriter = { preview -> appConfig.lastAssistantPreview = preview },
+                systemInstructionProvider = {
+                    AssistantPrompt.buildSystemInstruction(ZonedDateTime.now(), appConfig.responseLanguage)
+                },
                 mainDispatcher = { action -> mainHandler.post(action) },
                 widgetRefresher = { AssistantWidgetProvider.updateAllWidgets(appContext) },
                 appConfigRef = appConfig
