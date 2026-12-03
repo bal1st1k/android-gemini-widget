@@ -1,112 +1,143 @@
-# AI Assist
+<div align="center">
 
-Minimalist, zero-dependency Android command assistant and `4×2` home-screen widget with multi-provider tool calling.
+<img src="docs/images/logo.svg" width="88" height="88" alt="AI Assist logo" />
 
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/oreo)
-[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-0EA5E9)](app/build.gradle.kts)
-[![Latest Release](https://img.shields.io/github/v/release/bal1st1k/android-gemini-widget?label=Release)](https://github.com/bal1st1k/android-gemini-widget/releases/latest)
-[![Android CI](https://github.com/bal1st1k/android-gemini-widget/actions/workflows/build.yml/badge.svg)](https://github.com/bal1st1k/android-gemini-widget/actions/workflows/build.yml)
+<h1>AI Assist</h1>
 
----
+<p>
+  A minimalist, zero-dependency Android AI assistant &amp; 4×2 home widget.<br />
+  Your notes, class schedule, calendar, weather, and Wake-on-LAN — right on your home screen.
+</p>
 
-## Screenshots
+<p>
+  <a href="https://github.com/bal1st1k/android-gemini-widget/releases/latest">
+    <img src="https://img.shields.io/github/v/release/bal1st1k/android-gemini-widget?label=Download%20APK&color=22C55E" alt="Download Latest APK" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84?logo=android&logoColor=white" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/Dependencies-Zero-0EA5E9" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/Providers-Gemini%20%C2%B7%20Groq%20%C2%B7%20OpenRouter-8B5CF6" alt="Providers: Gemini, Groq, OpenRouter" />
+</p>
+
+<p>
+  <a href="#features">Features</a> &middot;
+  <a href="#how-it-works">How it works</a> &middot;
+  <a href="#tools">Tools</a> &middot;
+  <a href="#install">Install</a> &middot;
+  <a href="#privacy">Privacy</a> &middot;
+  <a href="#build-from-source">Build</a>
+</p>
+
+<br />
+
+<img src="docs/images/hero-showcase.png" alt="AI Assist studio showcase" width="100%" />
+
+</div>
 
 <p align="center">
-  <table>
-    <tr>
-      <td align="center">
-        <img src="docs/screenshots/theme-console.png" width="260" alt="Console Theme & Tool Execution" /><br />
-        <sub><b>Console Theme &amp; Tool Execution</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/screenshots/settings-themes.png" width="260" alt="8-Theme Picker Grid & Day/Night Mode" /><br />
-        <sub><b>8-Theme Grid &amp; Day/Night Mode</b></sub>
-      </td>
-    </tr>
-    <tr>
-      <td colspan="2" align="center">
-        <img src="docs/screenshots/widget-4x2.png" width="536" alt="4x2 Home-Screen Widget" /><br />
-        <sub><b>4×2 Home-Screen Widget (Quick Ask, Voice &amp; Notes)</b></sub>
-      </td>
-    </tr>
-  </table>
+  AI Assist turns natural language into real on-device actions without OAuth logins, cloud sync, or third-party SDK bloat. Written in pure Kotlin on the standard Android SDK, it brings multi-provider AI function calling straight to your launcher.
 </p>
 
 ---
 
-## Key Features
+## Features
 
-- **Multi-Provider AI & Free Keys** — switch seamlessly between **Google Gemini** (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-4-hydrogen`, `gemini-2.5-flash-lite`), **Groq** (`llama-3.3-70b-versatile`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`), **OpenRouter** (`openrouter/free` and `:free` models), or any **Custom OpenAI-compatible** endpoint (LM Studio, Ollama, vLLM). API keys are encrypted per provider in `AndroidKeyStore`, with an explicit **Response Language** selector (`Auto`, `English`, `Russian`, `Ukrainian`).
-- **4×2 Home Widget + Floating Quick Ask & Voice** — tap **Ask** or **Mic** on the `4×2` home-screen widget to launch a translucent floating input overlay (`QuickAskActivity`) directly over your wallpaper without opening the main app. Replies render back inside the widget preview.
-- **8 Customizable Themes & Day/Night Mode** — choose from `Console`, `AI Web`, `Minimal`, `Paper`, `Amber Phosphor`, `Blueprint`, `Sakura`, and `Noir` in a visual 2-column theme grid. Customize `Background`, `Surface`, `Text`, and `Accent` colors per theme, adjust widget opacity, toggle Day/Night instantly from the header, or automate switching via `Manual`, `System`, or `Schedule` (`20:00–07:00` default).
-- **Smart Local Tool Calling (Zero-OAuth)** — executes on-device actions with no external cloud account sync:
-  - **Notes**: save, search, and delete persistent local notes (`save_note`, `get_notes`, `delete_note`).
-  - **Local Calendar**: read and create events via `CalendarContract` (`create_calendar_event`, `get_calendar_events`), with automatic timed-vs-timeless routing (dated/timed requests go to calendar or push alarms; undated tasks go to notes) and default filtering of subscribed read-only holiday calendars.
-  - **Class Schedule & Exact Alarms**: parse weekly timetables with `ALL` / `ODD` / `EVEN` ISO week parity and trigger exact `AlarmManager` notifications before classes or for one-off reminders (`save_class_schedule`, `get_class_schedule`, `toggle_schedule_reminders`, `schedule_notification`).
-  - **Weather**: current conditions and up to 16-day forecasts via **Open-Meteo** (`get_weather`, no API key required).
-  - **Wake-on-LAN**: send 102-byte UDP magic packets on your local Wi-Fi network (`wake_laptop`).
+### Eight looks, and Day/Night mode
 
----
+<p align="center">
+  <img src="docs/images/feature-themes.png" alt="Settings 8-theme visual picker and Day/Night controls" width="92%" />
+</p>
 
-## Quick Setup
+Switch instantly between eight distinct visual styles — **Console**, **AI Web**, **Minimal**, **Paper**, **Amber Phosphor**, **Blueprint**, **Sakura**, and **Noir** — from a live two-column picker. Every theme adapts typography, geometry, borders, and `4×2` widget surfaces, supports custom hex overrides (`Background`, `Surface`, `Text`, `Accent`) and widget transparency, and switches between Day and Night automatically via **Manual**, **Follow System**, or **Hourly Schedule** policies (plus a one-tap toggle in the header).
 
-1. **Install the APK**: download the latest signed APK from [GitHub Releases](https://github.com/bal1st1k/android-gemini-widget/releases/latest) and install it on Android 8.0+ (`minSdk 26`).
-2. **Add a Free API Key (No Credit Card Required)**: open **Settings → AI & Keys**, pick a provider, and paste a key from:
-   - [Google AI Studio](https://aistudio.google.com/apikey) — free Gemini Flash / Lite tier
-   - [Groq Console](https://console.groq.com/keys) — free fast Llama / GPT-OSS inference
-   - [OpenRouter](https://openrouter.ai/keys) — free `:free` model routing
-   - Or select **Custom** to point at a local server (e.g., `http://192.168.1.100:1234/v1/chat/completions`) with no key needed.
-3. **Add the 4×2 Widget**: long-press your home screen, add **AI Assist (4×2)**, and optionally adjust its transparency and style in **Settings → Appearance**.
-4. **Permissions & OEM Background Settings**:
-   - Grant **Calendar** and **Notifications** permissions when prompted, and allow **Alarms & reminders** (`SCHEDULE_EXACT_ALARM`) in **Settings → Schedule** for exact class/one-off alarms.
-   - On aggressive OEM ROMs (such as **Vivo OriginOS**, Xiaomi HyperOS, or Samsung One UI), set AI Assist's battery usage to **Unrestricted / Don't optimize** and enable **Autostart** / background association so `AlarmManager` reminders and background widget Quick Ask requests are not throttled.
+### Ask right over your home screen
+
+<p align="center">
+  <img src="docs/images/feature-widget.png" alt="4x2 Home Widget for Quick Ask and Voice" width="92%" />
+</p>
+
+Tap **Ask** or **Mic** on the `4×2` home-screen widget to open a translucent Quick Ask overlay directly above your keyboard or launch Android voice recognition without leaving your wallpaper. Background tool calls run immediately and update the reply preview right inside the widget.
+
+### Free multi-provider AI, no card required
+
+Choose **Google Gemini** (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-4-hydrogen`, `gemini-2.5-flash-lite`), **Groq** (`llama-3.3-70b-versatile`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`), **OpenRouter** (`openrouter/free` and `:free` models), or any **Custom OpenAI-compatible** endpoint such as LM Studio or Ollama. Settings includes a built-in Free API Keys guide alongside an explicit **Response Language** selector (`Auto`, `English`, `Russian`, `Ukrainian`).
 
 ---
 
-## Tools Reference
+## How it works
 
-| Tool | Parameters | Description |
+```mermaid
+flowchart LR
+    UI["4x2 Widget / App"] --> AI["AI Provider (Gemini / Groq / OpenRouter / Custom)"]
+    AI --> Registry["Tool Registry"]
+    Registry --> Actions["Device Actions (Schedule Alarms · Calendar · Notes · Open-Meteo · Wake-on-LAN)"]
+```
+
+Requests from the main app or floating Quick Ask overlay are dispatched to your selected AI provider with the device's current date, timezone, language rule, and 11 JSON tool schemas. When the model calls a function, `ToolRegistry` executes the action locally (or queries Open-Meteo for weather), returns structured JSON back to the model, and writes the final plain-text answer to both the UI and the `4×2` widget preview.
+
+---
+
+## Tools
+
+| Tool | Parameters | What it does |
 | :--- | :--- | :--- |
-| `wake_laptop` | `—` | Sends a 102-byte UDP Wake-on-LAN magic packet over Wi-Fi to the configured MAC/broadcast address. |
-| `save_note` | `text` | Saves a timeless note or idea locally (never used for dated/timed items). |
+| `wake_laptop` | `—` | Broadcasts a 102-byte UDP Wake-on-LAN magic packet over local Wi-Fi. |
+| `save_note` | `text` | Stores a timeless note locally (never used for dated or timed items). |
 | `get_notes` | `query?` | Lists saved local notes, optionally filtered by keyword. |
-| `delete_note` | `id?, query?` | Deletes a local note by ID or matching text query. |
-| `create_calendar_event` | `title, start_iso, end_iso?, description?, all_day?, reminder_minutes?` | Inserts an event and alert reminder into the device's primary writable `CalendarContract` calendar. |
-| `get_calendar_events` | `start_date_iso?, days?` | Queries upcoming `CalendarContract.Instances` (1–31 days), excluding subscribed holiday calendars by default. |
-| `save_class_schedule` | `classes, remind_minutes_before?, enabled?` | Saves a weekly timetable (`day_of_week`, `start_time`, `end_time?`, `subject`, `room?`, `week_type`) and schedules alarms. |
+| `delete_note` | `id?, query?` | Removes a saved note by ID or matching text. |
+| `create_calendar_event` | `title, start_iso, end_iso?, description?, all_day?, reminder_minutes?` | Inserts an event and alert reminder into the device's writable `CalendarContract` calendar. |
+| `get_calendar_events` | `start_date_iso?, days?` | Reads upcoming `CalendarContract.Instances` (1–31 days), excluding subscribed holiday calendars by default. |
+| `save_class_schedule` | `classes, remind_minutes_before?, enabled?` | Saves a weekly timetable (`ALL` / `ODD` / `EVEN` ISO week parity) and schedules `AlarmManager` alerts. |
 | `get_class_schedule` | `day_of_week?` | Returns the stored timetable and next upcoming class. |
-| `toggle_schedule_reminders` | `enabled, remind_minutes_before?` | Enables/disables class schedule alarms and updates lead minutes. |
+| `toggle_schedule_reminders` | `enabled, remind_minutes_before?` | Toggles class reminders and adjusts lead minutes. |
 | `schedule_notification` | `title, text, trigger_iso` | Schedules a one-off exact push notification via `AlarmManager`. |
-| `get_weather` | `city?, days?` | Fetches current weather and 1–16 day forecast via Open-Meteo (defaults to configured city). |
+| `get_weather` | `city?, days?` | Fetches current weather and 1–16 day forecast via Open-Meteo (no API key needed). |
 
 ---
 
-## Architecture & Build from Source
+## Install
 
-Built purely in Kotlin on the standard Android SDK (`HttpURLConnection`, `org.json`, `AndroidKeyStore`, `CalendarContract`, `AlarmManager`, `RemoteViews`) with **zero third-party runtime dependencies**.
+1. **Download the APK** from [GitHub Releases](https://github.com/bal1st1k/android-gemini-widget/releases/latest) and install it on Android 8.0+ (`minSdk 26`).
+2. **Pick a provider & paste an API key** in **Settings → AI & Keys** (free keys without a credit card are available from [Google AI Studio](https://aistudio.google.com/apikey), [Groq Console](https://console.groq.com/keys), or [OpenRouter](https://openrouter.ai/keys); or use **Custom** for a local model server).
+3. **Add the `4×2` widget** from your launcher's widget drawer.
+4. **Grant runtime permissions** for **Calendar** and **Notifications**, and tap **Enable / Allow Alarms** in **Settings → Schedule** so exact reminders fire on time.
+   > **Note for aggressive battery ROMs (Vivo OriginOS / Xiaomi MIUI & HyperOS):** set AI Assist's battery policy to **Unrestricted / Don't optimize** and allow background **Autostart / Associated startup** so `AlarmManager` class alerts and background Quick Ask turns are never delayed by the OS.
+
+---
+
+## Privacy
+
+AI Assist runs **zero developer servers, zero analytics, and zero telemetry**.
+
+- **API keys** are encrypted on-device per provider using an **AES-256-GCM** key stored inside `AndroidKeyStore`.
+- **Notes and class schedules** stay locally in the app's private storage; calendar events stay in your device's native `CalendarContract` provider.
+- **Network traffic** leaves your phone directly to only the AI endpoint you configured (Gemini, Groq, OpenRouter, or your local server) and `api.open-meteo.com` when fetching weather.
+
+---
+
+## Build from source
+
+AI Assist has **zero third-party runtime dependencies** (`app/build.gradle.kts` uses only JUnit 4 and `org.json` for JVM unit tests).
 
 ```text
 app/src/main/java/com/bal1st1k/geminiwidget/
-├── calendar/       # Local Android CalendarContract read/write + holiday filtering
+├── calendar/       # Local CalendarContract read/write & holiday calendar filter
 ├── config/         # AppConfig, AiProvider, ResponseLanguage, NightModePolicy, ThemeConfig
-├── gemini/         # AssistantRunner, AssistantPrompt, GeminiInteractionsClient, OpenAiCompatibleClient
+├── gemini/         # AssistantRunner, AssistantPrompt, Gemini & OpenAI-compatible HTTP clients
 ├── network/        # UDP Wake-on-LAN magic packet sender
-├── notes/          # JSON-backed local NoteRepository
+├── notes/          # Local JSON NoteRepository
 ├── notifications/  # AlarmManager scheduler, AlarmReceiver, BootReceiver
-├── schedule/       # Class timetable storage & ODD/EVEN ISO week calculator
-├── security/       # AndroidKeyStore AES-GCM encrypted API key storage
-├── tools/          # ToolRegistry + 11 AssistantTool implementations
+├── schedule/       # Weekly timetable storage & ODD/EVEN ISO week calculator
+├── security/       # AndroidKeyStore AES-256-GCM API key storage
+├── tools/          # ToolRegistry & 11 built-in AssistantTool implementations
 ├── ui/             # MainActivity, QuickAskActivity, SettingsActivity, ThemeApplier, ColorPickerDialog
-├── weather/        # Open-Meteo geocoding and forecast HTTP client
-└── widget/         # 4×2 AppWidgetProvider (RemoteViews layered corner/stroke rendering)
+├── weather/        # Open-Meteo geocoding & forecast client
+└── widget/         # 4×2 AppWidgetProvider (RemoteViews fill/stroke rendering)
 ```
-
-### Build & Test Commands
 
 ```bash
 # Run JVM unit tests and build the debug APK
 ./gradlew testDebugUnitTest assembleDebug
 
-# Build a signed release APK (requires gitignored keystore.properties in repo root)
+# Build a signed release APK (requires a gitignored keystore.properties in the repo root)
 ./gradlew testDebugUnitTest assembleRelease
 ```
