@@ -2,6 +2,7 @@ package com.bal1st1k.geminiwidget.tools
 
 import com.bal1st1k.geminiwidget.calendar.CalendarClient
 import com.bal1st1k.geminiwidget.calendar.CalendarPermissionException
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -73,8 +74,8 @@ class CreateCalendarEventTool(
     }
 
     override fun execute(arguments: JSONObject): ToolExecutionResult {
-        val title = arguments.optString("title", "").trim()
-        val startIso = arguments.optString("start_iso", "").trim()
+        val title = arguments.optTrimmedString("title").orEmpty()
+        val startIso = arguments.optTrimmedString("start_iso").orEmpty()
         if (title.isEmpty() || startIso.isEmpty()) {
             return ToolExecutionResult(
                 ok = false,
@@ -83,8 +84,8 @@ class CreateCalendarEventTool(
             )
         }
 
-        val endIso = arguments.optString("end_iso", "").trim().ifEmpty { null }
-        val description = arguments.optString("description", "").trim().ifEmpty { null }
+        val endIso = arguments.optTrimmedString("end_iso")
+        val description = arguments.optTrimmedString("description")
         val allDay = arguments.optBoolean("all_day", false)
         val reminderMinutes = if (arguments.has("reminder_minutes") && !arguments.isNull("reminder_minutes")) {
             arguments.optInt("reminder_minutes", CalendarClient.DEFAULT_REMINDER_MINUTES)

@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.tools
 
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.weather.OpenMeteoClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,7 +43,7 @@ class GetWeatherTool(
     }
 
     override fun execute(arguments: JSONObject): ToolExecutionResult {
-        val rawCity = arguments.optString("city", "").trim()
+        val rawCity = arguments.optTrimmedString("city").orEmpty()
         val city = rawCity.ifEmpty { defaultCityProvider().trim() }
         if (city.isEmpty()) {
             return ToolExecutionResult(

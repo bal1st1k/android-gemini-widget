@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.tools
 
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.notifications.ReminderScheduling
 import com.bal1st1k.geminiwidget.schedule.ClassEntry
 import com.bal1st1k.geminiwidget.schedule.ScheduleCalculator
@@ -82,10 +83,15 @@ class SaveClassScheduleTool(
 
         val parsedEntries = mutableListOf<ClassEntry>()
         for (i in 0 until array.length()) {
-            val item = array.optJSONObject(i) ?: continue
+            val item = array.optJSONObject(i)
+                ?: return ToolExecutionResult(
+                    ok = false,
+                    payload = JSONObject().put("error", "Invalid class entry at index $i: expected JSON object."),
+                    displaySummary = "invalid class entry"
+                )
             val day = item.optInt("day_of_week", -1)
-            val startRaw = item.optString("start_time", "").trim()
-            val subject = item.optString("subject", "").trim()
+            val startRaw = item.optTrimmedString("start_time").orEmpty()
+            val subject = item.optTrimmedString("subject").orEmpty()
             val startNormalized = ScheduleCalculator.normalizeTime(startRaw)
             if (day !in 1..7 || startNormalized == null || subject.isEmpty()) {
                 return ToolExecutionResult(
@@ -97,10 +103,10 @@ class SaveClassScheduleTool(
                     displaySummary = "invalid class entry"
                 )
             }
-            val endRaw = item.optString("end_time", "").trim()
+            val endRaw = item.optTrimmedString("end_time").orEmpty()
             val endNormalized = if (endRaw.isNotEmpty()) ScheduleCalculator.normalizeTime(endRaw) else null
-            val room = item.optString("room", "").trim().ifEmpty { null }
-            val weekType = WeekType.parse(item.optString("week_type", "ALL"))
+            val room = item.optTrimmedString("room")
+            val weekType = WeekType.parse(item.optTrimmedString("week_type"))
 
             parsedEntries.add(
                 ClassEntry(

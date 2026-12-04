@@ -14,22 +14,23 @@ class AlarmReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Reminder" }
         val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
 
+        var minTriggerAfterMillis = 0L
         when (intent.action) {
             ACTION_ONE_OFF -> {
                 val id = intent.getStringExtra(EXTRA_ID).orEmpty()
-                ReminderScheduler.showNotification(context, id.hashCode(), title, text)
+                val notifId = ReminderScheduler.safeOneOffCode(id)
+                ReminderScheduler.showNotification(context, notifId, title, text)
                 if (id.isNotEmpty()) {
-                    com.bal1st1k.geminiwidget.schedule.JsonScheduleRepository(
-                        java.io.File(context.filesDir, "schedule.json")
-                    ).removeReminder(id)
+                    scheduler.removeReminder(id)
                 }
             }
             ACTION_CLASS_REMINDER -> {
-                ReminderScheduler.showNotification(context, NOTIFICATION_ID_CLASS, title, text)
+                ReminderScheduler.showNotification(context, ReminderScheduler.NOTIFICATION_ID_CLASS, title, text)
+                minTriggerAfterMillis = intent.getLongExtra(EXTRA_TRIGGER_AT_MILLIS, 0L)
             }
             else -> return
         }
-        scheduler.rescheduleClassReminder()
+        scheduler.rescheduleClassReminder(minTriggerAfterMillis)
     }
 
     companion object {
@@ -38,6 +39,6 @@ class AlarmReceiver : BroadcastReceiver() {
         const val EXTRA_ID = "extra_id"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_TEXT = "extra_text"
-        private const val NOTIFICATION_ID_CLASS = 9001
+        const val EXTRA_TRIGGER_AT_MILLIS = "extra_trigger_at_millis"
     }
 }

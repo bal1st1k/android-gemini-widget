@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.weather
 
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.gemini.HttpGetTransport
 import com.bal1st1k.geminiwidget.gemini.UrlConnectionHttpTransport
 import org.json.JSONException
@@ -75,13 +76,19 @@ class OpenMeteoClient(
             throw WeatherApiException("City not found: $city")
         }
 
-        val first = results.getJSONObject(0)
+        val first = results.optJSONObject(0)
+            ?: throw WeatherApiException("Invalid geocoding entry for city: $city")
+        val lat = first.optDouble("latitude", Double.NaN)
+        val lon = first.optDouble("longitude", Double.NaN)
+        if (lat.isNaN() || lon.isNaN()) {
+            throw WeatherApiException("Missing coordinates in geocoding response for: $city")
+        }
         return GeocodedLocation(
-            name = first.optString("name", city.trim()).ifBlank { city.trim() },
-            country = first.optString("country", "").ifBlank { null },
-            admin1 = first.optString("admin1", "").ifBlank { null },
-            latitude = first.getDouble("latitude"),
-            longitude = first.getDouble("longitude")
+            name = first.optTrimmedString("name") ?: city.trim(),
+            country = first.optTrimmedString("country"),
+            admin1 = first.optTrimmedString("admin1"),
+            latitude = lat,
+            longitude = lon
         )
     }
 
@@ -97,15 +104,19 @@ class OpenMeteoClient(
         }
 
         val json = executeGetJson(url, "Open-Meteo forecast")
-        val timezone = json.optString("timezone", "auto")
+        val timezone = json.optTrimmedString("timezone") ?: "auto"
 
         val currentObj = json.optJSONObject("current")
             ?: throw WeatherApiException("Missing 'current' weather block in Open-Meteo response")
+        val temperatureC = currentObj.optDouble("temperature_2m", Double.NaN)
+        if (temperatureC.isNaN()) {
+            throw WeatherApiException("Missing 'temperature_2m' in Open-Meteo response")
+        }
         val currentCode = currentObj.optInt("weather_code", -1)
         val current = CurrentWeather(
-            time = currentObj.optString("time", ""),
-            temperatureC = currentObj.getDouble("temperature_2m"),
-            apparentTemperatureC = currentObj.optDouble("apparent_temperature", currentObj.getDouble("temperature_2m")),
+            time = currentObj.optTrimmedString("time").orEmpty(),
+            temperatureC = temperatureC,
+            apparentTemperatureC = currentObj.optDouble("apparent_temperature", temperatureC),
             humidityPercent = currentObj.optInt("relative_humidity_2m", 0),
             precipitationMm = currentObj.optDouble("precipitation", 0.0),
             weatherCode = currentCode,

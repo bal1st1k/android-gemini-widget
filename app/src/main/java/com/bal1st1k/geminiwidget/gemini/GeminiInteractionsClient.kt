@@ -1,5 +1,7 @@
 package com.bal1st1k.geminiwidget.gemini
 
+import com.bal1st1k.geminiwidget.config.optNonNullString
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
 import org.json.JSONArray
 import org.json.JSONException
@@ -49,17 +51,20 @@ class GeminiInteractionsClient(
         val toolsJson = toolRegistry.toToolsJsonArray()
         val toolCallLogs = mutableListOf<ToolCallLog>()
 
+        val trimmedModel = model.trim()
+        require(trimmedModel.isNotEmpty()) { "Gemini model ID is not set" }
+
         var responseJson = postInteraction(
             headers = headers,
             payload = JSONObject().apply {
-                put("model", model)
+                put("model", trimmedModel)
                 put("system_instruction", systemInstruction)
                 put("input", userText.trim())
                 put("tools", toolsJson)
             }
         )
 
-        var interactionId = responseJson.optString("id", "").ifBlank { null }
+        var interactionId = responseJson.optTrimmedString("id")
 
         for (round in 0 until maxToolRounds) {
             val steps = responseJson.optJSONArray("steps") ?: JSONArray()
@@ -107,7 +112,7 @@ class GeminiInteractionsClient(
             }
 
             val followUpPayload = JSONObject().apply {
-                put("model", model)
+                put("model", trimmedModel)
                 put("system_instruction", systemInstruction)
                 put("tools", toolsJson)
                 if (interactionId != null) {
@@ -117,7 +122,7 @@ class GeminiInteractionsClient(
             }
 
             responseJson = postInteraction(headers = headers, payload = followUpPayload)
-            interactionId = responseJson.optString("id", "").ifBlank { interactionId }
+            interactionId = responseJson.optTrimmedString("id") ?: interactionId
         }
 
         val finalSteps = responseJson.optJSONArray("steps") ?: JSONArray()
@@ -159,10 +164,10 @@ class GeminiInteractionsClient(
         val calls = mutableListOf<ParsedFunctionCall>()
         for (i in 0 until steps.length()) {
             val step = steps.optJSONObject(i) ?: continue
-            if (step.optString("type") == "function_call") {
-                val id = step.optString("id", "")
-                val name = step.optString("name", "")
-                val arguments = step.optJSONObject("arguments") ?: JSONObject()
+            if (step.optTrimmedString("type") == "function_call") {
+                val id = step.optTrimmedString("id").orEmpty()
+                val name = step.optTrimmedString("name").orEmpty()
+                val arguments = parseArguments(step.opt("arguments"))
                 if (id.isNotBlank() && name.isNotBlank()) {
                     calls.add(ParsedFunctionCall(id = id, name = name, arguments = arguments))
                 }
@@ -171,16 +176,29 @@ class GeminiInteractionsClient(
         return calls
     }
 
+    private fun parseArguments(raw: Any?): JSONObject = when (raw) {
+        is JSONObject -> raw
+        is String -> {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) JSONObject() else try {
+                JSONObject(trimmed)
+            } catch (_: JSONException) {
+                JSONObject()
+            }
+        }
+        else -> JSONObject()
+    }
+
     private fun extractModelOutputText(steps: JSONArray): String {
         val builder = StringBuilder()
         for (i in 0 until steps.length()) {
             val step = steps.optJSONObject(i) ?: continue
-            if (step.optString("type") != "model_output") continue
+            if (step.optTrimmedString("type") != "model_output") continue
             val content = step.optJSONArray("content") ?: continue
             for (j in 0 until content.length()) {
                 val item = content.optJSONObject(j) ?: continue
-                if (item.optString("type") == "text") {
-                    val text = item.optString("text", "")
+                if (item.optTrimmedString("type") == "text") {
+                    val text = item.optNonNullString("text").orEmpty()
                     if (text.isNotEmpty()) {
                         if (builder.isNotEmpty()) builder.append('\n')
                         builder.append(text)

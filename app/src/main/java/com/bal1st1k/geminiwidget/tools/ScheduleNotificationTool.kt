@@ -1,6 +1,7 @@
 package com.bal1st1k.geminiwidget.tools
 
 import com.bal1st1k.geminiwidget.calendar.AndroidCalendarClient
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.notifications.ReminderScheduling
 import com.bal1st1k.geminiwidget.schedule.OneOffReminder
 import org.json.JSONArray
@@ -49,9 +50,9 @@ class ScheduleNotificationTool(
     }
 
     override fun execute(arguments: JSONObject): ToolExecutionResult {
-        val title = arguments.optString("title", "").trim()
-        val text = arguments.optString("text", "").trim()
-        val triggerIso = arguments.optString("trigger_iso", "").trim()
+        val title = arguments.optTrimmedString("title").orEmpty()
+        val text = arguments.optTrimmedString("text").orEmpty()
+        val triggerIso = arguments.optTrimmedString("trigger_iso").orEmpty()
 
         if (title.isEmpty() || text.isEmpty() || triggerIso.isEmpty()) {
             return ToolExecutionResult(

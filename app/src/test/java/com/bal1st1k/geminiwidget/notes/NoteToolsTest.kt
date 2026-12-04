@@ -62,4 +62,22 @@ class NoteToolsTest {
         val missing = tool.execute(JSONObject().put("id", "nonexistent"))
         assertFalse(missing.ok)
     }
+
+    @Test
+    fun noteTools_handleJsonNullOptionalParameters() {
+        val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
+        repo.save("Buy coffee beans")
+
+        val allViaNull = GetNotesTool(repo).execute(JSONObject().put("query", JSONObject.NULL))
+        assertTrue(allViaNull.ok)
+        assertEquals(1, allViaNull.payload.getInt("count"))
+
+        val deleteViaQuery = DeleteNoteTool(repo).execute(
+            JSONObject()
+                .put("id", JSONObject.NULL)
+                .put("query", "coffee")
+        )
+        assertTrue(deleteViaQuery.ok)
+        assertTrue(repo.list().isEmpty())
+    }
 }

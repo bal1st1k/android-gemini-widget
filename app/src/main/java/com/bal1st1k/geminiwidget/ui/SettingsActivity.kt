@@ -300,7 +300,8 @@ class SettingsActivity : Activity() {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 draftTheme = draftTheme.copy(widgetAlphaPercent = progress)
-                refreshAppearanceUi()
+                widgetAlphaLabel.text = "${getString(R.string.label_widget_alpha)}: ${draftTheme.safeWidgetAlphaPercent}%"
+                renderLivePreview()
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -551,7 +552,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun refreshAppearanceUi() {
+    private fun refreshAppearanceUi(updateSeekBar: Boolean = true) {
         refreshDayNightUi()
         renderThemeGrid()
 
@@ -561,7 +562,9 @@ class SettingsActivity : Activity() {
         bindSwatch(swatchAccent, hexAccent, draftTheme.accentColor)
 
         val alpha = draftTheme.safeWidgetAlphaPercent
-        widgetAlphaSeek.progress = alpha
+        if (updateSeekBar) {
+            widgetAlphaSeek.progress = alpha
+        }
         widgetAlphaLabel.text = "${getString(R.string.label_widget_alpha)}: $alpha%"
 
         renderLivePreview()
@@ -1165,13 +1168,14 @@ class SettingsActivity : Activity() {
         }
 
     private fun refreshKeyStatus() {
-        keyStatusView.setText(
-            if (secureKeyStore.hasApiKey(draftProvider)) {
-                R.string.key_status_present
-            } else {
-                R.string.key_status_missing
-            }
-        )
+        val hasKey = secureKeyStore.hasApiKey(draftProvider)
+        if (hasKey) {
+            keyStatusView.setText(R.string.key_status_present)
+        } else if (!draftProvider.requiresApiKey) {
+            keyStatusView.text = "Status: optional for ${draftProvider.displayName} (no key saved)"
+        } else {
+            keyStatusView.setText(R.string.key_status_missing)
+        }
     }
 
     private fun saveSettings() {

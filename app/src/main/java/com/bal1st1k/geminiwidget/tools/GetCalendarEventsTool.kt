@@ -2,6 +2,7 @@ package com.bal1st1k.geminiwidget.tools
 
 import com.bal1st1k.geminiwidget.calendar.CalendarClient
 import com.bal1st1k.geminiwidget.calendar.CalendarPermissionException
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,7 +42,7 @@ class GetCalendarEventsTool(
     }
 
     override fun execute(arguments: JSONObject): ToolExecutionResult {
-        val startDateIso = arguments.optString("start_date_iso", "").trim().ifEmpty { null }
+        val startDateIso = arguments.optTrimmedString("start_date_iso")
         val days = if (arguments.has("days") && !arguments.isNull("days")) {
             arguments.optInt("days", CalendarClient.DEFAULT_QUERY_DAYS)
         } else {

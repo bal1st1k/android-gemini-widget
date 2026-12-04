@@ -185,7 +185,12 @@ data class ThemeConfig(
         }
 
         fun fromJson(json: JSONObject, fallbackStyle: AssistantStyle = AssistantStyle.CONSOLE): ThemeConfig {
-            val style = AssistantStyle.fromName(json.optString(KEY_STYLE, fallbackStyle.name))
+            val rawStyle = json.optTrimmedString(KEY_STYLE)
+            val style = if (rawStyle != null) {
+                AssistantStyle.fromName(rawStyle)
+            } else {
+                fallbackStyle
+            }
             val defaults = defaultsFor(style)
             val bg = parseColorField(json, KEY_BACKGROUND) ?: defaults.backgroundColor
             val surface = parseColorField(json, KEY_SURFACE) ?: defaults.surfaceColor
@@ -253,3 +258,11 @@ data class ThemeConfig(
         }
     }
 }
+
+internal fun JSONObject.optNonNullString(key: String): String? {
+    if (!has(key) || isNull(key)) return null
+    return optString(key, "").takeIf { it.isNotEmpty() }
+}
+
+internal fun JSONObject.optTrimmedString(key: String): String? =
+    optNonNullString(key)?.trim()?.takeIf { it.isNotEmpty() }

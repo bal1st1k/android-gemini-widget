@@ -195,4 +195,39 @@ class OpenMeteoClientTest {
 
         assertTrue(transport.recordedUrls[0].contains("language=uk"))
     }
+
+    @Test
+    fun getWeatherTool_jsonNullCityFallsBackToDefaultCity() {
+        val transport = FakeGetTransport { url ->
+            if (url.startsWith(OpenMeteoClient.DEFAULT_GEOCODING_URL)) {
+                HttpResponse(200, sampleGeocodeJson(name = "Kyiv"))
+            } else {
+                HttpResponse(200, sampleForecastJson())
+            }
+        }
+        val tool = GetWeatherTool(
+            weatherClient = OpenMeteoClient(transport),
+            defaultCityProvider = { "Kyiv" }
+        )
+
+        val result = tool.execute(JSONObject().put("city", JSONObject.NULL))
+        assertTrue(result.ok)
+        assertTrue(transport.recordedUrls[0].contains("name=Kyiv"))
+    }
+
+    @Test(expected = WeatherApiException::class)
+    fun getWeather_missingTemperatureField_throwsWeatherApiException() {
+        val brokenForecast = JSONObject().apply {
+            put("timezone", "Europe/Kyiv")
+            put("current", JSONObject().put("time", "2026-11-29T23:45"))
+        }.toString()
+        val transport = FakeGetTransport { url ->
+            if (url.startsWith(OpenMeteoClient.DEFAULT_GEOCODING_URL)) {
+                HttpResponse(200, sampleGeocodeJson(name = "Kyiv"))
+            } else {
+                HttpResponse(200, brokenForecast)
+            }
+        }
+        OpenMeteoClient(transport).getWeather("Kyiv")
+    }
 }

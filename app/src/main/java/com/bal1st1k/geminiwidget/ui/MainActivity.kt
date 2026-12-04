@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private val chatEntries = mutableListOf<ChatEntry>()
     private var activeTab: ActiveTab = ActiveTab.CHAT
     private var appliedTheme: ThemeConfig? = null
+    private var appliedHasKey: Boolean? = null
     private var isBusy = false
     private var hasLastError = false
     private var lastErrorMessage: String = ""
@@ -148,7 +149,7 @@ class MainActivity : Activity() {
 
         outputView.text = getString(R.string.welcome_text)
         applyCurrentTheme(force = true)
-        handleLaunchIntent(intent)
+        handleLaunchIntent(intent, allowVoiceLaunch = savedInstanceState == null)
         requestStartupPermissionsIfNeeded()
     }
 
@@ -161,8 +162,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         val currentTheme = appConfig.resolveActiveTheme(this)
+        val currentHasKey = assistantRunner.hasApiKey()
         if (appliedTheme != currentTheme) {
             applyCurrentTheme(force = true)
+        } else if (appliedHasKey != currentHasKey && chatEntries.isEmpty()) {
+            appliedHasKey = currentHasKey
+            renderChatEntries()
         }
         if (!isBusy) {
             updateStatusText()
@@ -181,7 +186,7 @@ class MainActivity : Activity() {
             if (recognized != null) {
                 commandInput.setText(recognized)
                 commandInput.setSelection(recognized.length)
-                submitCommand(recognized)
+                submitCommand(recognized, clearInput = true)
             }
         }
     }
@@ -190,6 +195,7 @@ class MainActivity : Activity() {
         val theme = appConfig.resolveActiveTheme(this)
         if (!force && appliedTheme == theme) return
         appliedTheme = theme
+        appliedHasKey = assistantRunner.hasApiKey()
 
         ThemeApplier.applySystemBars(this, theme)
         rootView.setBackgroundColor(theme.backgroundColor)
@@ -749,13 +755,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun handleLaunchIntent(intent: Intent?) {
+    private fun handleLaunchIntent(intent: Intent?, allowVoiceLaunch: Boolean = true) {
         if (intent == null) return
         when {
             intent.getBooleanExtra(EXTRA_OPEN_NOTES, false) -> {
                 switchTab(ActiveTab.NOTES)
             }
-            intent.getBooleanExtra(EXTRA_MIC_ACTION, false) -> {
+            intent.getBooleanExtra(EXTRA_MIC_ACTION, false) && allowVoiceLaunch -> {
                 switchTab(ActiveTab.CHAT)
                 VoiceInputHelper.launchSpeechRecognizer(this, getString(R.string.voice_prompt))
             }
@@ -774,7 +780,10 @@ class MainActivity : Activity() {
         }, 120)
     }
 
-    private fun submitCommand(overrideCommand: String? = null) {
+    private fun submitCommand(
+        overrideCommand: String? = null,
+        clearInput: Boolean = (overrideCommand == null)
+    ) {
         if (isBusy) return
         val command = (overrideCommand ?: commandInput.text.toString()).trim()
         if (command.isEmpty()) return
@@ -793,7 +802,7 @@ class MainActivity : Activity() {
             return
         }
 
-        if (overrideCommand == null) {
+        if (clearInput) {
             commandInput.setText("")
         }
         hasLastError = false
@@ -810,6 +819,7 @@ class MainActivity : Activity() {
     }
 
     private fun onAssistantSuccess(result: AssistantTurnResult) {
+        if (isFinishing || isDestroyed) return
         var needsCalendarPermission = false
         for (call in result.toolCalls) {
             if (!call.ok && (call.name == CreateCalendarEventTool.NAME || call.name == GetCalendarEventsTool.NAME)) {
@@ -828,6 +838,7 @@ class MainActivity : Activity() {
     }
 
     private fun onAssistantError(message: String) {
+        if (isFinishing || isDestroyed) return
         hasLastError = true
         lastErrorMessage = message
         chatEntries.add(ChatEntry.Error(message))

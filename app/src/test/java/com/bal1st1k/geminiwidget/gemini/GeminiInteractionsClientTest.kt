@@ -337,4 +337,61 @@ class GeminiInteractionsClientTest {
             toolRegistry = buildRegistry()
         )
     }
+
+    @Test
+    fun stringifiedFunctionCallArguments_areParsedAndExecuted() {
+        val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
+        val transport = FakeTransport(
+            mutableListOf(
+                HttpResponse(
+                    200,
+                    JSONObject().apply {
+                        put("id", "int_str_1")
+                        put(
+                            "steps",
+                            JSONArray().put(
+                                JSONObject().apply {
+                                    put("type", "function_call")
+                                    put("id", "fc_str")
+                                    put("name", "save_note")
+                                    put("arguments", """{"text":"buy tea"}""")
+                                }
+                            )
+                        )
+                    }.toString()
+                ),
+                HttpResponse(
+                    200,
+                    JSONObject().apply {
+                        put("id", "int_str_2")
+                        put(
+                            "steps",
+                            JSONArray().put(
+                                JSONObject().apply {
+                                    put("type", "model_output")
+                                    put(
+                                        "content",
+                                        JSONArray().put(
+                                            JSONObject().put("type", "text").put("text", "Saved tea.")
+                                        )
+                                    )
+                                }
+                            )
+                        )
+                    }.toString()
+                )
+            )
+        )
+
+        val result = GeminiInteractionsClient(transport).sendCommand(
+            apiKey = "test-key",
+            model = "gemini-3.8-flash",
+            userText = "save tea",
+            systemInstruction = AssistantPrompt.SYSTEM_INSTRUCTION,
+            toolRegistry = buildRegistry(noteRepo = repo)
+        )
+
+        assertEquals("Saved tea.", result.replyText)
+        assertEquals("buy tea", repo.list().single().text)
+    }
 }

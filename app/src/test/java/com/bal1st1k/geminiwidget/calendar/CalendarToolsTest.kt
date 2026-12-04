@@ -9,7 +9,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 class CalendarToolsTest {
 
@@ -170,5 +172,64 @@ class CalendarToolsTest {
 
         assertTrue(AndroidCalendarClient.shouldIncludeCalendar(googleHoliday, includeHolidayCalendars = true))
         assertTrue(AndroidCalendarClient.shouldIncludeCalendar(localizedUaHoliday, includeHolidayCalendars = true))
+    }
+
+    @Test
+    fun allDayDateWindowFilter_excludesAdjacentDayEventsCausedByUtcOffsets() {
+        val windowStart = LocalDate.of(2026, 12, 4)
+        val windowEndExclusive = LocalDate.of(2026, 12, 5)
+
+        val yesterdayBegin = LocalDate.of(2026, 12, 3).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val yesterdayEnd = LocalDate.of(2026, 12, 4).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertFalse(
+            AndroidCalendarClient.isAllDayInDateWindow(
+                yesterdayBegin, yesterdayEnd, windowStart, windowEndExclusive
+            )
+        )
+
+        val todayBegin = LocalDate.of(2026, 12, 4).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val todayEnd = LocalDate.of(2026, 12, 5).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertTrue(
+            AndroidCalendarClient.isAllDayInDateWindow(
+                todayBegin, todayEnd, windowStart, windowEndExclusive
+            )
+        )
+
+        val tomorrowBegin = LocalDate.of(2026, 12, 5).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val tomorrowEnd = LocalDate.of(2026, 12, 6).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertFalse(
+            AndroidCalendarClient.isAllDayInDateWindow(
+                tomorrowBegin, tomorrowEnd, windowStart, windowEndExclusive
+            )
+        )
+
+        // Multi-day event spanning Dec 3..Dec 5 covers Dec 4
+        assertTrue(
+            AndroidCalendarClient.isAllDayInDateWindow(
+                yesterdayBegin, tomorrowBegin, windowStart, windowEndExclusive
+            )
+        )
+    }
+
+    @Test
+    fun calendarTools_treatJsonNullOptionalFieldsAsOmitted() {
+        val client = FakeCalendarClient()
+        val createTool = CreateCalendarEventTool(client)
+
+        val createResult = createTool.execute(
+            JSONObject()
+                .put("title", "Standup")
+                .put("start_iso", "2026-12-04T10:00:00+02:00")
+                .put("end_iso", JSONObject.NULL)
+                .put("description", JSONObject.NULL)
+        )
+        assertTrue(createResult.ok)
+        assertEquals(null, client.lastCreateArgs?.endIso)
+        assertEquals(null, client.lastCreateArgs?.description)
+
+        val getTool = GetCalendarEventsTool(client)
+        val getResult = getTool.execute(JSONObject().put("start_date_iso", JSONObject.NULL))
+        assertTrue(getResult.ok)
+        assertFalse(getResult.payload.has("start_date_iso"))
     }
 }

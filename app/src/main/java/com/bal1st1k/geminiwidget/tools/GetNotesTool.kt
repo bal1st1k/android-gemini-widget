@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.tools
 
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.notes.NoteRepository
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,7 +32,7 @@ class GetNotesTool(
     }
 
     override fun execute(arguments: JSONObject): ToolExecutionResult {
-        val query = arguments.optString("query", "").trim()
+        val query = arguments.optTrimmedString("query").orEmpty()
         val notes = repository.list().filter {
             query.isEmpty() || it.text.contains(query, ignoreCase = true)
         }

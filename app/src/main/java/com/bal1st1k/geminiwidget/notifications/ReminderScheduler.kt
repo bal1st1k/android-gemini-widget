@@ -19,6 +19,7 @@ import com.bal1st1k.geminiwidget.schedule.ScheduleCalculator
 import com.bal1st1k.geminiwidget.schedule.ScheduleRepository
 import com.bal1st1k.geminiwidget.ui.MainActivity
 import java.io.File
+import java.time.Instant
 import java.time.ZonedDateTime
 
 /**
@@ -71,28 +72,38 @@ class ReminderScheduler(
         }
     }
 
-    fun rescheduleClassReminder() {
+    fun rescheduleClassReminder(minTriggerAfterMillis: Long = 0L) {
         ensureChannel(appContext)
         val pending = classPendingIntent(null)
         alarmManager.cancel(pending)
 
         val config = repository.loadConfig()
-        val next = ScheduleCalculator.nextReminder(config, clock()) ?: return
+        val now = clock()
+        val nowMillis = now.toInstant().toEpochMilli()
+        val searchAnchor = if (minTriggerAfterMillis > nowMillis) {
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(minTriggerAfterMillis), now.zone)
+        } else {
+            now
+        }
+        val next = ScheduleCalculator.nextReminder(config, searchAnchor) ?: return
+        val triggerAtMillis = next.triggerAt.toInstant().toEpochMilli()
 
         val intent = Intent(appContext, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_CLASS_REMINDER
             putExtra(AlarmReceiver.EXTRA_TITLE, ReminderText.classTitle(next, config.remindMinutesBefore))
             putExtra(AlarmReceiver.EXTRA_TEXT, ReminderText.classBody(next))
+            putExtra(AlarmReceiver.EXTRA_TRIGGER_AT_MILLIS, triggerAtMillis)
         }
         val pi = PendingIntent.getBroadcast(
             appContext, REQUEST_CLASS, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        setAlarm(next.triggerAt.toInstant().toEpochMilli(), pi)
+        setAlarm(triggerAtMillis, pi)
     }
 
     override fun scheduleOneOff(reminder: OneOffReminder) {
         ensureChannel(appContext)
         repository.addReminder(reminder)
+        val requestCode = safeOneOffCode(reminder.id)
         val intent = Intent(appContext, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_ONE_OFF
             putExtra(AlarmReceiver.EXTRA_ID, reminder.id)
@@ -100,10 +111,14 @@ class ReminderScheduler(
             putExtra(AlarmReceiver.EXTRA_TEXT, reminder.message)
         }
         val pi = PendingIntent.getBroadcast(
-            appContext, reminder.id.hashCode(), intent,
+            appContext, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         setAlarm(reminder.triggerAtMillis, pi)
+    }
+
+    fun removeReminder(id: String) {
+        repository.removeReminder(id)
     }
 
     private fun classPendingIntent(extras: Intent?): PendingIntent {
@@ -132,6 +147,15 @@ class ReminderScheduler(
     companion object {
         const val CHANNEL_ID = "assistant_reminders"
         private const val REQUEST_CLASS = 7001
+        internal const val NOTIFICATION_ID_CLASS = 9001
+
+        internal fun safeOneOffCode(id: String): Int {
+            var code = id.hashCode()
+            while (code == REQUEST_CLASS || code == NOTIFICATION_ID_CLASS) {
+                code += 1
+            }
+            return code
+        }
 
         fun create(context: Context): ReminderScheduler =
             ReminderScheduler(

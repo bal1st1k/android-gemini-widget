@@ -268,6 +268,12 @@ class ThemeConfigTest {
         assertEquals(minimalDefaults.textColor, partial.textColor)
         assertEquals(0xFFFF00AA.toInt(), partial.accentColor)
         assertEquals(100, partial.safeWidgetAlphaPercent)
+
+        val nullStyle = ThemeConfig.fromJsonString(
+            """{"style":null}""",
+            fallbackStyle = AssistantStyle.SAKURA
+        )
+        assertEquals(AssistantStyle.SAKURA, nullStyle.style)
     }
 
     @Test

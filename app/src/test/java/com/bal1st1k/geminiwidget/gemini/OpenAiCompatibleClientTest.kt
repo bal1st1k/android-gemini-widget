@@ -149,4 +149,69 @@ class OpenAiCompatibleClientTest {
         assertTrue(AiProvider.OPENROUTER.presetModels.contains("qwen/qwen3-coder:free"))
         assertFalse(AiProvider.CUSTOM.requiresApiKey)
     }
+
+    @Test
+    fun sendCommand_malformedToolCallStillAppendsToolResponseMessage() {
+        val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
+        val registry = ToolRegistry(listOf(SaveNoteTool(repo)))
+
+        val badToolCallResponse = JSONObject().apply {
+            put("id", "chatcmpl_bad")
+            put(
+                "choices",
+                JSONArray().put(
+                    JSONObject().put(
+                        "message",
+                        JSONObject().apply {
+                            put("role", "assistant")
+                            put("content", JSONObject.NULL)
+                            put(
+                                "tool_calls",
+                                JSONArray().put(
+                                    JSONObject().apply {
+                                        put("id", "call_bad_1")
+                                        put("type", "function")
+                                        put("function", JSONObject().put("name", ""))
+                                    }
+                                )
+                            )
+                        }
+                    )
+                )
+            )
+        }
+        val finalResponse = JSONObject().apply {
+            put("id", "chatcmpl_ok")
+            put(
+                "choices",
+                JSONArray().put(
+                    JSONObject().put(
+                        "message",
+                        JSONObject().put("role", "assistant").put("content", "Recovered.")
+                    )
+                )
+            )
+        }
+
+        val transport = FakeTransport(
+            mutableListOf(
+                HttpResponse(200, badToolCallResponse.toString()),
+                HttpResponse(200, finalResponse.toString())
+            )
+        )
+        val result = OpenAiCompatibleClient(transport).sendCommand(
+            endpoint = AiProvider.GROQ.defaultEndpointUrl,
+            apiKey = "gsk_test",
+            model = "llama-3.3-70b-versatile",
+            userText = "hi",
+            systemInstruction = "sys",
+            toolRegistry = registry
+        )
+
+        assertEquals("Recovered.", result.replyText)
+        val secondTurnMessages = transport.bodies[1].getJSONArray("messages")
+        assertEquals(4, secondTurnMessages.length())
+        assertEquals("tool", secondTurnMessages.getJSONObject(3).getString("role"))
+        assertEquals("call_bad_1", secondTurnMessages.getJSONObject(3).getString("tool_call_id"))
+    }
 }

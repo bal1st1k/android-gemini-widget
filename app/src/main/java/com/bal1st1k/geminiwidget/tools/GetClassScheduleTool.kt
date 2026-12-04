@@ -4,6 +4,7 @@ import com.bal1st1k.geminiwidget.schedule.ScheduleCalculator
 import com.bal1st1k.geminiwidget.schedule.ScheduleRepository
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -47,7 +48,13 @@ class GetClassScheduleTool(
 
         val filtered = config.entries
             .filter { dayFilter == null || it.dayOfWeek == dayFilter }
-            .sortedWith(compareBy({ it.dayOfWeek }, { it.startTime }))
+            .sortedWith(
+                compareBy(
+                    { it.dayOfWeek },
+                    { ScheduleCalculator.parseTime(it.startTime) ?: LocalTime.MAX },
+                    { it.startTime }
+                )
+            )
 
         val classesArr = JSONArray()
         for (entry in filtered) {

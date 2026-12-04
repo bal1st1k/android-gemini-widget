@@ -76,6 +76,11 @@ class LocalNoteRepository(
                 }
             )
         }
-        storageFile.writeText(array.toString(), Charsets.UTF_8)
+        val tmpFile = File(storageFile.parentFile, "${storageFile.name}.tmp")
+        tmpFile.writeText(array.toString(), Charsets.UTF_8)
+        if (!tmpFile.renameTo(storageFile)) {
+            storageFile.writeText(array.toString(), Charsets.UTF_8)
+            tmpFile.delete()
+        }
     }
 }

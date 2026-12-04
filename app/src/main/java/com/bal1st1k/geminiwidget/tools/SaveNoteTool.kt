@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.tools
 
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.notes.NoteRepository
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,7 +35,7 @@ class SaveNoteTool(
     }
 
     override fun execute(arguments: JSONObject): ToolExecutionResult {
-        val text = arguments.optString("text", "").trim()
+        val text = arguments.optTrimmedString("text").orEmpty()
         if (text.isEmpty()) {
             return ToolExecutionResult(
                 ok = false,

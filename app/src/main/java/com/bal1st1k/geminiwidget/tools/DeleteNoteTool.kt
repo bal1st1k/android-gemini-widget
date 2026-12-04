@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.tools
 
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.notes.NoteRepository
 import org.json.JSONObject
 
@@ -31,8 +32,8 @@ class DeleteNoteTool(
     }
 
     override fun execute(arguments: JSONObject): ToolExecutionResult {
-        val id = arguments.optString("id", "").trim()
-        val query = arguments.optString("query", "").trim()
+        val id = arguments.optTrimmedString("id").orEmpty()
+        val query = arguments.optTrimmedString("query").orEmpty()
 
         if (id.isNotEmpty()) {
             val deleted = repository.delete(id)

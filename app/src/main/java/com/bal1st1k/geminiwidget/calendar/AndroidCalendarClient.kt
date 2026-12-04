@@ -154,7 +154,8 @@ class AndroidCalendarClient(
         }
 
         val windowStartMillis = startDate.atStartOfDay(zone).toInstant().toEpochMilli()
-        val windowEndMillis = startDate.plusDays(clampedDays.toLong())
+        val windowEndDateExclusive = startDate.plusDays(clampedDays.toLong())
+        val windowEndMillis = windowEndDateExclusive
             .atStartOfDay(zone)
             .toInstant()
             .toEpochMilli()
@@ -234,6 +235,9 @@ class AndroidCalendarClient(
                 val beginMillis = if (idxBegin >= 0) cursor.getLong(idxBegin) else 0L
                 val endMillis = if (idxEnd >= 0) cursor.getLong(idxEnd) else beginMillis
                 val isAllDay = idxAllDay >= 0 && cursor.getInt(idxAllDay) == 1
+                if (isAllDay && !isAllDayInDateWindow(beginMillis, endMillis, startDate, windowEndDateExclusive)) {
+                    continue
+                }
                 val location = if (idxLocation >= 0) cursor.getString(idxLocation)?.takeIf { it.isNotBlank() } else null
                 val description = if (idxDescription >= 0) cursor.getString(idxDescription)?.takeIf { it.isNotBlank() } else null
 
@@ -520,6 +524,18 @@ class AndroidCalendarClient(
             } else {
                 Instant.ofEpochMilli(epochMillis).atZone(zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
             }
+        }
+
+        internal fun isAllDayInDateWindow(
+            beginMillis: Long,
+            endMillis: Long,
+            windowStartDate: LocalDate,
+            windowEndDateExclusive: LocalDate
+        ): Boolean {
+            val beginDate = Instant.ofEpochMilli(beginMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            val rawEndDate = Instant.ofEpochMilli(endMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            val endDate = if (rawEndDate.isAfter(beginDate)) rawEndDate else beginDate.plusDays(1)
+            return beginDate.isBefore(windowEndDateExclusive) && endDate.isAfter(windowStartDate)
         }
     }
 }

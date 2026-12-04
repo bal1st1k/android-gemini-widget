@@ -1,6 +1,8 @@
 package com.bal1st1k.geminiwidget.schedule
 
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
@@ -9,6 +11,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.IsoFields
+import java.util.concurrent.ConcurrentHashMap
 
 enum class WeekType { ALL, ODD, EVEN;
     companion object {
@@ -78,7 +81,7 @@ object ScheduleCalculator {
     fun upcomingOccurrences(
         config: ScheduleConfig,
         now: ZonedDateTime,
-        lookaheadDays: Int = 15
+        lookaheadDays: Int = 21
     ): List<ClassOccurrence> {
         val result = mutableListOf<ClassOccurrence>()
         val today = now.toLocalDate()
@@ -132,7 +135,7 @@ interface ScheduleRepository {
  */
 class JsonScheduleRepository(private val file: File) : ScheduleRepository {
 
-    private val lock = Any()
+    private val lock: Any = lockFor(file)
 
     override fun loadConfig(): ScheduleConfig = synchronized(lock) { readRoot().first }
 
@@ -164,38 +167,47 @@ class JsonScheduleRepository(private val file: File) : ScheduleRepository {
             val entries = mutableListOf<ClassEntry>()
             val arr = root.optJSONArray("entries") ?: JSONArray()
             for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
+                val o = arr.optJSONObject(i) ?: continue
+                val day = o.optInt("dayOfWeek", -1)
+                val startTime = o.optTrimmedString("startTime") ?: continue
+                val subject = o.optTrimmedString("subject") ?: continue
+                if (day !in 1..7) continue
                 entries.add(
                     ClassEntry(
-                        dayOfWeek = o.getInt("dayOfWeek"),
-                        startTime = o.getString("startTime"),
-                        endTime = o.optString("endTime", "").ifBlank { null },
-                        subject = o.getString("subject"),
-                        room = o.optString("room", "").ifBlank { null },
-                        weekType = WeekType.parse(o.optString("weekType", "ALL"))
+                        dayOfWeek = day,
+                        startTime = startTime,
+                        endTime = o.optTrimmedString("endTime"),
+                        subject = subject,
+                        room = o.optTrimmedString("room"),
+                        weekType = WeekType.parse(o.optTrimmedString("weekType"))
                     )
                 )
             }
             val config = ScheduleConfig(
                 enabled = root.optBoolean("enabled", true),
-                remindMinutesBefore = root.optInt("remindMinutesBefore", ScheduleConfig.DEFAULT_REMIND_MINUTES),
+                remindMinutesBefore = root.optInt("remindMinutesBefore", ScheduleConfig.DEFAULT_REMIND_MINUTES)
+                    .coerceIn(0, 180),
                 entries = entries
             )
             val reminders = mutableListOf<OneOffReminder>()
             val rArr = root.optJSONArray("reminders") ?: JSONArray()
             for (i in 0 until rArr.length()) {
-                val o = rArr.getJSONObject(i)
+                val o = rArr.optJSONObject(i) ?: continue
+                val id = o.optTrimmedString("id") ?: continue
+                val title = o.optTrimmedString("title") ?: continue
+                val triggerAtMillis = o.optLong("triggerAtMillis", -1L)
+                if (triggerAtMillis <= 0L) continue
                 reminders.add(
                     OneOffReminder(
-                        id = o.getString("id"),
-                        title = o.getString("title"),
-                        message = o.optString("message", ""),
-                        triggerAtMillis = o.getLong("triggerAtMillis")
+                        id = id,
+                        title = title,
+                        message = o.optTrimmedString("message").orEmpty(),
+                        triggerAtMillis = triggerAtMillis
                     )
                 )
             }
             config to reminders
-        } catch (_: org.json.JSONException) {
+        } catch (_: JSONException) {
             ScheduleConfig() to emptyList()
         }
     }
@@ -232,6 +244,25 @@ class JsonScheduleRepository(private val file: File) : ScheduleRepository {
             put("reminders", rArr)
         }
         file.parentFile?.mkdirs()
-        file.writeText(root.toString(), Charsets.UTF_8)
+        val payload = root.toString()
+        val tmpFile = File(file.parentFile, "${file.name}.tmp")
+        tmpFile.writeText(payload, Charsets.UTF_8)
+        if (!tmpFile.renameTo(file)) {
+            file.writeText(payload, Charsets.UTF_8)
+            tmpFile.delete()
+        }
+    }
+
+    companion object {
+        private val fileLocks = ConcurrentHashMap<String, Any>()
+
+        private fun lockFor(file: File): Any {
+            val key = try {
+                file.canonicalPath
+            } catch (_: Exception) {
+                file.absolutePath
+            }
+            return fileLocks.computeIfAbsent(key) { Any() }
+        }
     }
 }

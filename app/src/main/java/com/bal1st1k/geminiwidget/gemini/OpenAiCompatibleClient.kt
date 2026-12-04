@@ -1,5 +1,7 @@
 package com.bal1st1k.geminiwidget.gemini
 
+import com.bal1st1k.geminiwidget.config.optNonNullString
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
 import org.json.JSONArray
 import org.json.JSONException
@@ -55,14 +57,14 @@ class OpenAiCompatibleClient(
             }
 
             val responseJson = postChatCompletion(endpoint.trim(), headers, payload)
-            lastId = responseJson.optString("id", "").ifBlank { lastId }
+            lastId = responseJson.optTrimmedString("id") ?: lastId
 
             val choices = responseJson.optJSONArray("choices")
             if (choices == null || choices.length() == 0) {
                 throw GeminiApiException(200, "Missing 'choices' in chat completion response.")
             }
 
-            val messageObj = choices.getJSONObject(0).optJSONObject("message")
+            val messageObj = choices.optJSONObject(0)?.optJSONObject("message")
                 ?: throw GeminiApiException(200, "Missing 'message' in chat completion response.")
 
             val toolCalls = messageObj.optJSONArray("tool_calls")
@@ -79,10 +81,19 @@ class OpenAiCompatibleClient(
 
             for (i in 0 until toolCalls.length()) {
                 val callObj = toolCalls.optJSONObject(i) ?: continue
-                val callId = callObj.optString("id", "call_${round}_$i")
-                val fnObj = callObj.optJSONObject("function") ?: continue
-                val fnName = fnObj.optString("name", "")
-                if (fnName.isBlank()) continue
+                val callId = callObj.optTrimmedString("id") ?: "call_${round}_$i"
+                val fnObj = callObj.optJSONObject("function")
+                val fnName = fnObj?.optTrimmedString("name").orEmpty()
+                if (fnObj == null || fnName.isBlank()) {
+                    messages.put(
+                        JSONObject().apply {
+                            put("role", "tool")
+                            put("tool_call_id", callId)
+                            put("content", JSONObject().put("error", "Malformed tool call: missing function name").toString())
+                        }
+                    )
+                    continue
+                }
 
                 val argsJson = parseArguments(fnObj.opt("arguments"))
                 val startNs = System.nanoTime()
@@ -174,7 +185,7 @@ class OpenAiCompatibleClient(
                 val sb = StringBuilder()
                 for (i in 0 until raw.length()) {
                     val part = raw.optJSONObject(i) ?: continue
-                    val text = part.optString("text", "")
+                    val text = part.optNonNullString("text").orEmpty()
                     if (text.isNotEmpty()) {
                         if (sb.isNotEmpty()) sb.append('\n')
                         sb.append(text)

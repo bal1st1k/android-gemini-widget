@@ -159,4 +159,39 @@ class ScheduleCalculatorAndToolsTest {
         assertEquals(1, scheduler.scheduledOneOffs.size)
         assertEquals("Laundry", scheduler.scheduledOneOffs[0].title)
     }
+
+    @Test
+    fun saveClassScheduleTool_handlesJsonNullOptionalFieldsAndFindsEvenAcross53WeekYearBoundary() {
+        val repo = JsonScheduleRepository(File(tempFolder.root, "schedule.json"))
+        val scheduler = FakeScheduler()
+        val saveTool = SaveClassScheduleTool(repo, scheduler)
+
+        val result = saveTool.execute(
+            JSONObject().put(
+                "classes",
+                JSONArray().put(
+                    JSONObject()
+                        .put("day_of_week", 1)
+                        .put("start_time", "09:00")
+                        .put("end_time", JSONObject.NULL)
+                        .put("subject", "Algorithms")
+                        .put("room", JSONObject.NULL)
+                        .put("week_type", "EVEN")
+                )
+            )
+        )
+        assertTrue(result.ok)
+        val savedEntry = repo.loadConfig().entries.single()
+        assertNull(savedEntry.endTime)
+        assertNull(savedEntry.room)
+        assertEquals(WeekType.EVEN, savedEntry.weekType)
+
+        // 2026-12-28 is Monday of ISO week 53 (ODD); 2027-01-04 is week 1 (ODD); 2027-01-11 is week 2 (EVEN)
+        val mondayWeek53AfterStart = ZonedDateTime.of(2026, 12, 28, 10, 0, 0, 0, ZoneId.of("Europe/Kyiv"))
+        val next = ScheduleCalculator.nextClass(repo.loadConfig(), mondayWeek53AfterStart)
+        assertNotNull(next)
+        assertEquals(2027, next!!.startAt.year)
+        assertEquals(1, next.startAt.monthValue)
+        assertEquals(11, next.startAt.dayOfMonth)
+    }
 }
