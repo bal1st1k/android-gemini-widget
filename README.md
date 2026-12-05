@@ -34,7 +34,7 @@
 </div>
 
 <p align="center">
-  AI Assist turns natural language into real on-device actions without OAuth logins, cloud sync, or third-party SDK bloat. Written in pure Kotlin on the standard Android SDK, it brings multi-provider AI function calling straight to your launcher.
+  AI Assist turns natural language into real on-device actions without OAuth logins, cloud sync, or third-party SDK bloat. Written in pure Kotlin on the standard android SDK, it brings multi-provider AI function calling straight to your launcher.
 </p>
 
 ---
