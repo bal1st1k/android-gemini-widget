@@ -36,36 +36,55 @@ class DeleteNoteTool(
         val query = arguments.optTrimmedString("query").orEmpty()
 
         if (id.isNotEmpty()) {
-            val deleted = repository.delete(id)
-            return if (deleted) {
-                ok(id)
-            } else {
-                fail("No note with id '$id'.", "note not found")
-            }
+            val note = repository.list().firstOrNull { it.id == id }
+                ?: return fail("No note with id '$id'.", "note not found")
+
+            return confirmationRequired(note.id, note.text)
         }
+
         if (query.isEmpty()) {
             return fail("Provide 'id' or 'query'.", "missing id/query")
         }
 
-        val matches = repository.list().filter { it.text.contains(query, ignoreCase = true) }
+        val matches = repository.list().filter {
+            it.text.contains(query, ignoreCase = true)
+        }
+
         return when {
-            matches.isEmpty() -> fail("No note matches '$query'.", "no match")
+            matches.isEmpty() ->
+                fail("No note matches '$query'.", "no match")
+
             matches.size > 1 -> ToolExecutionResult(
                 ok = false,
                 payload = JSONObject().apply {
                     put("error", "Query matches ${matches.size} notes; use a specific id.")
                     put("matches", org.json.JSONArray().also { arr ->
-                        matches.forEach { arr.put(JSONObject().put("id", it.id).put("text", it.text)) }
+                        matches.forEach {
+                            arr.put(
+                                JSONObject()
+                                    .put("id", it.id)
+                                    .put("text", it.text)
+                            )
+                        }
                     })
                 },
                 displaySummary = "ambiguous query"
             )
-            else -> {
-                repository.delete(matches[0].id)
-                ok(matches[0].id)
-            }
+
+            else -> confirmationRequired(matches[0].id, matches[0].text)
         }
     }
+
+    private fun confirmationRequired(id: String, text: String) = ToolExecutionResult(
+        ok = false,
+        payload = JSONObject().apply {
+            put("confirmation_required", true)
+            put("action", "delete_note")
+            put("id", id)
+            put("text", text)
+        },
+        displaySummary = "requires confirmation"
+    )
 
     private fun ok(id: String) = ToolExecutionResult(
         ok = true,

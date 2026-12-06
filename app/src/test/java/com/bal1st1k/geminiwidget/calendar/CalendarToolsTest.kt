@@ -102,8 +102,18 @@ class CalendarToolsTest {
                 .put("start_iso", "2026-11-30T10:00:00+02:00")
         )
 
-        assertTrue(result.ok)
-        assertEquals(42L, result.payload.getLong("event_id"))
+        assertFalse(result.ok)
+        assertTrue(result.payload.getBoolean("confirmation_required"))
+        assertEquals("create_calendar_event", result.payload.getString("action"))
+
+        val confirmed = tool.execute(
+            JSONObject()
+                .put("title", "Dentist")
+                .put("start_iso", "2026-11-30T10:00:00+02:00")
+                .put("confirmed", true)
+        )
+        assertTrue(confirmed.ok)
+        assertEquals(42L, confirmed.payload.getLong("event_id"))
         assertEquals(15, client.lastCreateArgs?.reminderMinutes)
         assertFalse(client.lastCreateArgs?.allDay ?: true)
     }
@@ -113,7 +123,10 @@ class CalendarToolsTest {
         val client = FakeCalendarClient(permissionDenied = true)
 
         val createResult = CreateCalendarEventTool(client).execute(
-            JSONObject().put("title", "Sync").put("start_iso", "2026-11-30")
+            JSONObject()
+                .put("title", "Sync")
+                .put("start_iso", "2026-11-30")
+                .put("confirmed", true)
         )
         assertFalse(createResult.ok)
         assertTrue(createResult.payload.getBoolean("permission_required"))

@@ -93,6 +93,24 @@ class CreateCalendarEventTool(
             CalendarClient.DEFAULT_REMINDER_MINUTES
         }
 
+        if (!arguments.optBoolean("confirmed", false)) {
+            return ToolExecutionResult(
+                ok = false,
+                payload = JSONObject().apply {
+                    put("confirmation_required", true)
+                    put("action", "create_calendar_event")
+                    put("created", false)
+                    put("title", title)
+                    put("start_iso", startIso)
+                    if (endIso != null) put("end_iso", endIso)
+                    if (description != null) put("description", description)
+                    put("all_day", allDay)
+                    put("reminder_minutes", reminderMinutes)
+                },
+                displaySummary = "calendar event requires confirmation"
+            )
+        }
+
         return try {
             val created = calendarClient.createEvent(
                 title = title,

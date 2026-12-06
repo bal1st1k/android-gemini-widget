@@ -36,6 +36,26 @@ class LocalNoteRepository(
         readAllLocked()
     }
 
+    override fun update(id: String, text: String): Boolean = synchronized(lock) {
+        val normalized = text.trim()
+        require(normalized.isNotEmpty()) { "Note text must not be blank" }
+
+        val notes = readAllLocked()
+        var found = false
+        val updated = notes.map { note ->
+            if (note.id == id) {
+                found = true
+                note.copy(text = normalized)
+            } else {
+                note
+            }
+        }
+        if (!found) return false
+
+        writeAllLocked(updated)
+        true
+    }
+
     override fun delete(id: String): Boolean = synchronized(lock) {
         val notes = readAllLocked()
         val remaining = notes.filterNot { it.id == id }

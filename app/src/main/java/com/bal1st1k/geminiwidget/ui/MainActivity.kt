@@ -2,6 +2,7 @@ package com.bal1st1k.geminiwidget.ui
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -35,6 +36,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 
 /**
  * Main assistant workspace adapting layout architecture, chrome, empty state, message rendering,
@@ -821,9 +823,33 @@ class MainActivity : Activity() {
     private fun onAssistantSuccess(result: AssistantTurnResult) {
         if (isFinishing || isDestroyed) return
         var needsCalendarPermission = false
+        var pendingDeleteId: String? = null
+        var pendingDeleteText: String? = null
+        var pendingCalendarPayload: org.json.JSONObject? = null
         for (call in result.toolCalls) {
-            if (!call.ok && (call.name == CreateCalendarEventTool.NAME || call.name == GetCalendarEventsTool.NAME)) {
+            val payload = call.payload
+            if (
+                payload?.optBoolean("permission_required", false) == true &&
+                (call.name == CreateCalendarEventTool.NAME || call.name == GetCalendarEventsTool.NAME)
+            ) {
                 needsCalendarPermission = true
+            }
+
+            if (
+                call.name == "delete_note" &&
+                payload?.optBoolean("confirmation_required", false) == true &&
+                payload.optString("action") == "delete_note"
+            ) {
+                pendingDeleteId = payload.optTrimmedString("id")
+                pendingDeleteText = payload.optTrimmedString("text")
+            }
+
+            if (
+                call.name == CreateCalendarEventTool.NAME &&
+                payload?.optBoolean("confirmation_required", false) == true &&
+                payload.optString("action") == "create_calendar_event"
+            ) {
+                pendingCalendarPayload = payload
             }
         }
         hasLastError = false
@@ -834,6 +860,52 @@ class MainActivity : Activity() {
         setBusy(false)
         if (needsCalendarPermission) {
             requestCalendarPermissionsIfNeeded()
+        }
+
+        if (!pendingDeleteId.isNullOrBlank()) {
+            val noteText = pendingDeleteText.orEmpty().ifBlank { "Эта заметка" }
+            AlertDialog.Builder(this)
+                .setTitle("Удалить заметку?")
+                .setMessage(noteText)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Удалить") { _, _ ->
+                    val deletedId = pendingDeleteId
+                    if (deletedId != null && noteRepository.delete(deletedId)) {
+                        renderNotesTab()
+                        Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .show()
+        }
+
+        if (pendingCalendarPayload != null) {
+            val calendarPayload = pendingCalendarPayload
+            val title = calendarPayload?.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
+            val startIso = calendarPayload?.optTrimmedString("start_iso").orEmpty()
+            val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
+
+            AlertDialog.Builder(this)
+                .setTitle("Создать событие в календаре?")
+                .setMessage(message)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Создать") { _, _ ->
+                    val arguments = org.json.JSONObject(calendarPayload.toString())
+                    arguments.put("confirmed", true)
+                    val execution = assistantRunner.toolRegistry.execute(
+                        CreateCalendarEventTool.NAME,
+                        arguments
+                    )
+                    if (execution.ok) {
+                        Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val error = execution.payload.optTrimmedString("error")
+                            ?: execution.displaySummary
+                        Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
         }
     }
 
@@ -1777,6 +1849,9 @@ class MainActivity : Activity() {
         }
         return TextView(this).apply {
             text = "${call.name} · $tag · ${call.summary}"
+
+
+
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             val padH = ThemeApplier.dpToPx(context, 9f)
             val padV = ThemeApplier.dpToPx(context, 4f)

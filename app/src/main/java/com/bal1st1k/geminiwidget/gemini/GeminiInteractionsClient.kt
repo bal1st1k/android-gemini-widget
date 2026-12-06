@@ -11,7 +11,8 @@ data class ToolCallLog(
     val name: String,
     val ok: Boolean,
     val summary: String,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val payload: JSONObject? = null
 )
 
 data class AssistantTurnResult(
@@ -89,7 +90,8 @@ class GeminiInteractionsClient(
                         name = call.name,
                         ok = execResult.ok,
                         summary = execResult.displaySummary,
-                        durationMs = durationMs
+                        durationMs = durationMs,
+                        payload = execResult.payload
                     )
                 )
                 resultSteps.put(

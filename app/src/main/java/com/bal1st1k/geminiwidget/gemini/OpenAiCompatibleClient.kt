@@ -105,7 +105,8 @@ class OpenAiCompatibleClient(
                         name = fnName,
                         ok = execResult.ok,
                         summary = execResult.displaySummary,
-                        durationMs = durationMs
+                        durationMs = durationMs,
+                        payload = execResult.payload
                     )
                 )
 

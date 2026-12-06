@@ -23,6 +23,7 @@ import com.bal1st1k.geminiwidget.tools.SaveClassScheduleTool
 import com.bal1st1k.geminiwidget.tools.SaveNoteTool
 import com.bal1st1k.geminiwidget.tools.ScheduleNotificationTool
 import com.bal1st1k.geminiwidget.tools.ToggleScheduleRemindersTool
+import com.bal1st1k.geminiwidget.tools.UpdateNoteTool
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
 import com.bal1st1k.geminiwidget.tools.WakeLaptopTool
 import com.bal1st1k.geminiwidget.weather.OpenMeteoClient
@@ -197,6 +198,7 @@ class AssistantRunner internal constructor(
                     ),
                     SaveNoteTool(noteRepository),
                     GetNotesTool(noteRepository),
+                    UpdateNoteTool(noteRepository),
                     DeleteNoteTool(noteRepository),
                     GetWeatherTool(
                         weatherClient = weatherClient,

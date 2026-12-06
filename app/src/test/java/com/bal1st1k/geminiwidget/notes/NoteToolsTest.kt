@@ -2,6 +2,7 @@ package com.bal1st1k.geminiwidget.notes
 
 import com.bal1st1k.geminiwidget.tools.DeleteNoteTool
 import com.bal1st1k.geminiwidget.tools.GetNotesTool
+import com.bal1st1k.geminiwidget.tools.UpdateNoteTool
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +38,7 @@ class NoteToolsTest {
     }
 
     @Test
-    fun deleteNoteTool_deletesByIdAndUniqueQueryAndRejectsAmbiguousQuery() {
+    fun deleteNoteTool_requiresConfirmationForIdAndUniqueQuery() {
         val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
         val note1 = repo.save("Buy coffee beans")
         repo.save("Buy tea")
@@ -46,21 +47,28 @@ class NoteToolsTest {
         val tool = DeleteNoteTool(repo)
 
         val byId = tool.execute(JSONObject().put("id", note1.id))
-        assertTrue(byId.ok)
-        assertEquals(2, repo.list().size)
+        assertFalse(byId.ok)
+        assertEquals(3, repo.list().size)
+        assertTrue(byId.payload.getBoolean("confirmation_required"))
+        assertEquals("delete_note", byId.payload.getString("action"))
+        assertEquals(note1.id, byId.payload.getString("id"))
+        assertEquals("Buy coffee beans", byId.payload.getString("text"))
 
         val byQuery = tool.execute(JSONObject().put("query", "dentist"))
-        assertTrue(byQuery.ok)
-        assertEquals(1, repo.list().size)
-        assertEquals("Buy tea", repo.list()[0].text)
+        assertFalse(byQuery.ok)
+        assertEquals(3, repo.list().size)
+        assertTrue(byQuery.payload.getBoolean("confirmation_required"))
+        assertEquals("Call dentist", byQuery.payload.getString("text"))
 
-        repo.save("Buy bread")
         val ambiguous = tool.execute(JSONObject().put("query", "Buy"))
         assertFalse(ambiguous.ok)
-        assertEquals(2, repo.list().size)
+        assertFalse(ambiguous.payload.optBoolean("confirmation_required", false))
+        assertEquals(2, ambiguous.payload.getJSONArray("matches").length())
+        assertEquals(3, repo.list().size)
 
         val missing = tool.execute(JSONObject().put("id", "nonexistent"))
         assertFalse(missing.ok)
+        assertEquals(3, repo.list().size)
     }
 
     @Test
@@ -77,7 +85,48 @@ class NoteToolsTest {
                 .put("id", JSONObject.NULL)
                 .put("query", "coffee")
         )
-        assertTrue(deleteViaQuery.ok)
-        assertTrue(repo.list().isEmpty())
+        assertFalse(deleteViaQuery.ok)
+        assertTrue(deleteViaQuery.payload.getBoolean("confirmation_required"))
+        assertEquals(1, repo.list().size)
+    }
+
+    @Test
+    fun updateNoteTool_updatesByIdAndUniqueQuery() {
+        val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
+        val note1 = repo.save("Buy coffee beans")
+        repo.save("Buy tea")
+
+        val tool = UpdateNoteTool(repo)
+
+        val byId = tool.execute(
+            JSONObject()
+                .put("id", note1.id)
+                .put("text", "Buy coffee and milk")
+        )
+        assertTrue(byId.ok)
+        assertEquals("Buy coffee and milk", repo.list().first { it.id == note1.id }.text)
+
+        val byQuery = tool.execute(
+            JSONObject()
+                .put("query", "Buy tea")
+                .put("text", "Buy green tea")
+        )
+        assertTrue(byQuery.ok)
+        assertEquals("Buy green tea", repo.list().first { it.text == "Buy green tea" }.text)
+
+        val ambiguous = tool.execute(
+            JSONObject()
+                .put("query", "Buy")
+                .put("text", "Ambiguous update")
+        )
+        assertFalse(ambiguous.ok)
+        assertEquals(2, ambiguous.payload.getJSONArray("matches").length())
+
+        val missing = tool.execute(
+            JSONObject()
+                .put("id", "missing")
+                .put("text", "Should not save")
+        )
+        assertFalse(missing.ok)
     }
 }
