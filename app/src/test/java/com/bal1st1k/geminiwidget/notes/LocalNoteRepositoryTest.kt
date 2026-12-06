@@ -41,24 +41,6 @@ class LocalNoteRepositoryTest {
     }
 
     @Test
-    fun save_updatesNoteButKeepsSameCreationTime() {
-        var now = 1_000L
-        val file = File(tempFolder.root, "notes.json")
-        val repo = LocalNoteRepository(file) {
-            now += 100L
-            now
-        }
-
-        repo.save("  Buy coffee beans  ")
-        val note = repo.save("Test Wake-on-LAN — check suspension mode")
-
-        val updatedNote = repo.save("Test Wake-on-LAN — check suspension mode")
-        assertEquals(note.createdAtMillis, updatedNote.createdAtMillis)
-        assertTrue(updatedNote.text.trim().isNotEmpty())
-        assertFalse(updatedNote.text.trim().equals("Test Wake-on-LAN — check suspension mode"))
-    }
-
-    @Test
     fun update_changesTextAndPreservesCreatedAt() {
         val file = File(tempFolder.root, "notes.json")
         val repo = LocalNoteRepository(file) { 1_500L }

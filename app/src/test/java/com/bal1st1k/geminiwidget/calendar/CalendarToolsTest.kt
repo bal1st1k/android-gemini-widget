@@ -235,6 +235,7 @@ class CalendarToolsTest {
                 .put("start_iso", "2026-12-04T10:00:00+02:00")
                 .put("end_iso", JSONObject.NULL)
                 .put("description", JSONObject.NULL)
+                .put("confirmed", true)
         )
         assertTrue(createResult.ok)
         assertEquals(null, client.lastCreateArgs?.endIso)
