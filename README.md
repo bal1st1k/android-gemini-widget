@@ -6,7 +6,7 @@
 
 <p>
   A minimalist, zero-dependency Android AI assistant &amp; 4×2 home widget.<br />
-  Your notes, class schedule, calendar, weather, and Wake-on-LAN — right on your home screen.
+  Your notes, class schedule, calendar, and weather — right on your home screen.
 </p>
 
 <p>
@@ -69,10 +69,10 @@ Choose **Google Gemini** (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-3
 flowchart LR
     UI["4x2 Widget / App"] --> AI["AI Provider (Gemini / Groq / OpenRouter / Custom)"]
     AI --> Registry["Tool Registry"]
-    Registry --> Actions["Device Actions (Schedule Alarms · Calendar · Notes · Open-Meteo · Wake-on-LAN)"]
+    Registry --> Actions["Device Actions (Schedule Alarms · Calendar · Notes · Open-Meteo)"]
 ```
 
-Requests from the main app (which pairs a **Chat** tab with a **Notes** tab) or the floating Quick Ask overlay are dispatched to your selected AI provider with the device's current date, timezone, language rule, and 11 JSON tool schemas. When the model calls a function, `ToolRegistry` executes the action locally (or queries Open-Meteo for weather), returns structured JSON back to the model, and writes the final plain-text answer to both the UI and the `4×2` widget preview.
+Requests from the main app (which pairs a **Chat** tab with a **Notes** tab) or the floating Quick Ask overlay are dispatched to your selected AI provider with the device's current date, timezone, language rule, and built-in JSON tool schemas. When the model calls a function, `ToolRegistry` executes the action locally (or queries Open-Meteo for weather), returns structured JSON back to the model, and writes the final plain-text answer to both the UI and the `4×2` widget preview.
 
 ---
 
@@ -80,7 +80,6 @@ Requests from the main app (which pairs a **Chat** tab with a **Notes** tab) or 
 
 | Tool | Parameters | What it does |
 | :--- | :--- | :--- |
-| `wake_laptop` | `—` | Checks Wi-Fi connectivity and broadcasts a 102-byte UDP Wake-on-LAN magic packet over local Wi-Fi. |
 | `save_note` | `text` | Stores a timeless note locally (never used for dated or timed items). |
 | `get_notes` | `query?` | Lists saved local notes newest-first, optionally filtered by keyword. |
 | `delete_note` | `id?, query?` | Removes a saved note by ID or unique matching text. |
@@ -98,7 +97,7 @@ Requests from the main app (which pairs a **Chat** tab with a **Notes** tab) or 
 
 1. **Download the APK** from [GitHub Releases](https://github.com/bal1st1k/android-gemini-widget/releases/latest) (or from the `app-debug-apk` artifact built by GitHub Actions on `main`) and install it on Android 8.0+ (`minSdk 26`).
 2. **Pick a provider & paste an API key** in **Settings → AI & Keys** (free keys without a credit card are available from [Google AI Studio](https://aistudio.google.com/apikey), [Groq Console](https://console.groq.com/keys), or [OpenRouter](https://openrouter.ai/keys); or use **Custom** for a local model server).
-3. **Configure tool defaults** in **Settings → Tools**: set your laptop's MAC address, broadcast IP, and WoL UDP port, your default weather city (defaults to `Kyiv`), and whether read-only holiday calendars should be included in calendar queries.
+3. **Configure tool defaults** in **Settings → Tools**: set your default weather city (defaults to `Kyiv`), and whether read-only holiday calendars should be included in calendar queries.
 4. **Add the `4×2` widget** from your launcher's widget drawer.
 5. **Grant runtime permissions** for **Calendar** and **Notifications**, and configure **Class schedule reminders**, **Lead minutes**, or tap **Enable / Allow Alarms** in **Settings → Schedule** so exact reminders fire on time and restore automatically across reboots and timezone changes.
    > **Note for aggressive battery ROMs (Vivo OriginOS / Xiaomi MIUI & HyperOS):** set AI Assist's battery policy to **Unrestricted / Don't optimize** and allow background **Autostart / Associated startup** so `AlarmManager` class alerts and background Quick Ask turns are never delayed by the OS.
@@ -124,12 +123,11 @@ app/src/main/java/com/bal1st1k/geminiwidget/
 ├── calendar/       # Local CalendarContract read/write & holiday calendar filter
 ├── config/         # AppConfig, AiProvider, ResponseLanguage, NightModePolicy, ThemeConfig
 ├── gemini/         # AssistantRunner, AssistantPrompt, HttpTransport, Gemini & OpenAI-compatible HTTP clients
-├── network/        # UDP Wake-on-LAN magic packet sender
 ├── notes/          # NoteRepository & local JSON persistence
 ├── notifications/  # AlarmManager scheduler, AlarmReceiver, BootReceiver
 ├── schedule/       # Weekly timetable JSON storage & ODD/EVEN ISO week calculator
 ├── security/       # AndroidKeyStore AES-256-GCM API key storage
-├── tools/          # ToolRegistry & 11 built-in AssistantTool implementations
+├── tools/          # ToolRegistry & built-in AssistantTool implementations
 ├── ui/             # MainActivity, QuickAskActivity, SettingsActivity, ThemeApplier, ColorPickerDialog, VoiceInputHelper, WindowInsetsExt
 ├── weather/        # Open-Meteo geocoding & forecast client
 └── widget/         # 4×2 AppWidgetProvider (RemoteViews fill/stroke rendering)
