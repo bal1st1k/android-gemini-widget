@@ -246,4 +246,39 @@ class CalendarToolsTest {
         assertTrue(getResult.ok)
         assertFalse(getResult.payload.has("start_date_iso"))
     }
+
+    @Test
+    fun calendarTools_rejectMissingRequiredValuesAndNullOptionalParameters() {
+        val client = FakeCalendarClient()
+        val createTool = CreateCalendarEventTool(client)
+
+        val missingTitle = createTool.execute(JSONObject().put("start_iso", "2026-12-01"))
+        assertFalse(missingTitle.ok)
+        assertFalse(missingTitle.payload.optBoolean("confirmation_required", false))
+
+        val missingStart = createTool.execute(JSONObject().put("title", "Meeting"))
+        assertFalse(missingStart.ok)
+        assertFalse(missingStart.payload.optBoolean("confirmation_required", false))
+
+        val nullOptional = createTool.execute(
+            JSONObject()
+                .put("title", "Meeting")
+                .put("start_iso", "2026-12-01")
+                .put("end_iso", JSONObject.NULL)
+                .put("description", JSONObject.NULL)
+                .put("reminder_minutes", JSONObject.NULL)
+                .put("confirmed", true)
+        )
+        assertTrue(nullOptional.ok)
+        assertEquals(15, client.lastCreateArgs?.reminderMinutes)
+
+        val getTool = GetCalendarEventsTool(client)
+        val nullDays = getTool.execute(
+            JSONObject()
+                .put("start_date_iso", JSONObject.NULL)
+                .put("days", JSONObject.NULL)
+        )
+        assertTrue(nullDays.ok)
+        assertEquals(CalendarClient.DEFAULT_QUERY_DAYS, nullDays.payload.getInt("days"))
+    }
 }

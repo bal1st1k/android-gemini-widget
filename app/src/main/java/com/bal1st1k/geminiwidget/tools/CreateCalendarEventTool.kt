@@ -1,6 +1,7 @@
 package com.bal1st1k.geminiwidget.tools
 
 import com.bal1st1k.geminiwidget.calendar.CalendarClient
+import com.bal1st1k.geminiwidget.calendar.CalendarOperationException
 import com.bal1st1k.geminiwidget.calendar.CalendarPermissionException
 import com.bal1st1k.geminiwidget.config.optTrimmedString
 import org.json.JSONArray
@@ -145,6 +146,24 @@ class CreateCalendarEventTool(
                     put("error", e.message ?: "Calendar permission denied.")
                 },
                 displaySummary = "calendar permission required"
+            )
+        } catch (e: CalendarOperationException) {
+            ToolExecutionResult(
+                ok = false,
+                payload = JSONObject().apply {
+                    put("created", false)
+                    put("error", e.message ?: "Calendar operation failed.")
+                },
+                displaySummary = "calendar operation failed"
+            )
+        } catch (e: IllegalArgumentException) {
+            ToolExecutionResult(
+                ok = false,
+                payload = JSONObject().apply {
+                    put("created", false)
+                    put("error", e.message ?: "Invalid calendar date/time.")
+                },
+                displaySummary = "invalid calendar date/time"
             )
         }
     }

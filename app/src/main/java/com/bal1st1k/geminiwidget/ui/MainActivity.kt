@@ -55,6 +55,8 @@ class MainActivity : Activity() {
     private lateinit var assistantRunner: AssistantRunner
     private lateinit var appConfig: AppConfig
     private lateinit var noteRepository: NoteRepository
+    private val pendingCalendarCreations = mutableListOf<org.json.JSONObject>()
+    private var waitingCalendarCreation: org.json.JSONObject? = null
 
     private lateinit var rootView: View
     private lateinit var headerLayout: LinearLayout
@@ -823,9 +825,6 @@ class MainActivity : Activity() {
     private fun onAssistantSuccess(result: AssistantTurnResult) {
         if (isFinishing || isDestroyed) return
         var needsCalendarPermission = false
-        var pendingDeleteId: String? = null
-        var pendingDeleteText: String? = null
-        var pendingCalendarPayload: org.json.JSONObject? = null
         for (call in result.toolCalls) {
             val payload = call.payload
             if (
@@ -833,23 +832,6 @@ class MainActivity : Activity() {
                 (call.name == CreateCalendarEventTool.NAME || call.name == GetCalendarEventsTool.NAME)
             ) {
                 needsCalendarPermission = true
-            }
-
-            if (
-                call.name == "delete_note" &&
-                payload?.optBoolean("confirmation_required", false) == true &&
-                payload.optString("action") == "delete_note"
-            ) {
-                pendingDeleteId = payload.optTrimmedString("id")
-                pendingDeleteText = payload.optTrimmedString("text")
-            }
-
-            if (
-                call.name == CreateCalendarEventTool.NAME &&
-                payload?.optBoolean("confirmation_required", false) == true &&
-                payload.optString("action") == "create_calendar_event"
-            ) {
-                pendingCalendarPayload = payload
             }
         }
         hasLastError = false
@@ -862,51 +844,49 @@ class MainActivity : Activity() {
             requestCalendarPermissionsIfNeeded()
         }
 
-        if (!pendingDeleteId.isNullOrBlank()) {
-            val noteText = pendingDeleteText.orEmpty().ifBlank { "Эта заметка" }
+        val pendingDeletions = collectPendingNoteDeletions(result.toolCalls).toMutableList()
+        fun showNextDeletion() {
+            val deletion = pendingDeletions.firstOrNull() ?: return
+            pendingDeletions.removeAt(0)
             AlertDialog.Builder(this)
                 .setTitle("Удалить заметку?")
-                .setMessage(noteText)
-                .setNegativeButton("Отмена", null)
+                .setMessage(deletion.text)
+                .setNegativeButton("Отмена") { _, _ -> showNextDeletion() }
                 .setPositiveButton("Удалить") { _, _ ->
-                    val deletedId = pendingDeleteId
-                    if (deletedId != null && noteRepository.delete(deletedId)) {
+                    if (noteRepository.delete(deletion.id)) {
                         renderNotesTab()
                         Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
                     }
+                    showNextDeletion()
                 }
+                .setOnCancelListener { showNextDeletion() }
                 .show()
         }
+        showNextDeletion()
 
-        if (pendingCalendarPayload != null) {
-            val calendarPayload = pendingCalendarPayload
-            val title = calendarPayload?.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
-            val startIso = calendarPayload?.optTrimmedString("start_iso").orEmpty()
+        val pendingCalendar = collectPendingCalendarCreations(result.toolCalls).toMutableList()
+        fun showNextCalendarCreation() {
+            val calendarPayload = pendingCalendar.firstOrNull() ?: return
+            pendingCalendar.removeAt(0)
+            val title = calendarPayload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
+            val startIso = calendarPayload.optTrimmedString("start_iso").orEmpty()
             val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
 
             AlertDialog.Builder(this)
                 .setTitle("Создать событие в календаре?")
                 .setMessage(message)
-                .setNegativeButton("Отмена", null)
+                .setNegativeButton("Отмена") { _, _ -> showNextCalendarCreation() }
                 .setPositiveButton("Создать") { _, _ ->
-                    val arguments = org.json.JSONObject(calendarPayload.toString())
-                    arguments.put("confirmed", true)
-                    val execution = assistantRunner.toolRegistry.execute(
-                        CreateCalendarEventTool.NAME,
-                        arguments
-                    )
-                    if (execution.ok) {
-                        Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val error = execution.payload.optTrimmedString("error")
-                            ?: execution.displaySummary
-                        Toast.makeText(this, error, Toast.LENGTH_LONG).show()
-                    }
+                    waitingCalendarCreation = calendarPayload
+                    createConfirmedCalendarEvent(calendarPayload)
+                    showNextCalendarCreation()
                 }
+                .setOnCancelListener { showNextCalendarCreation() }
                 .show()
         }
+        showNextCalendarCreation()
     }
 
     private fun onAssistantError(message: String) {
@@ -2031,6 +2011,44 @@ class MainActivity : Activity() {
         }
         if (missing.isNotEmpty()) {
             requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CALENDAR_PERMISSIONS) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            val payload = waitingCalendarCreation
+            waitingCalendarCreation = null
+            if (granted && payload != null) {
+                createConfirmedCalendarEvent(payload)
+            } else if (payload != null) {
+                Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun createConfirmedCalendarEvent(calendarPayload: org.json.JSONObject) {
+        val arguments = org.json.JSONObject(calendarPayload.toString())
+        arguments.put("confirmed", true)
+        val execution = assistantRunner.toolRegistry.execute(
+            CreateCalendarEventTool.NAME,
+            arguments
+        )
+        if (execution.ok) {
+            waitingCalendarCreation = null
+            Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+        } else if (execution.payload.optBoolean("permission_required", false)) {
+            requestCalendarPermissionsIfNeeded()
+        } else {
+            waitingCalendarCreation = null
+            val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
         }
     }
 

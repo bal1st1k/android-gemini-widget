@@ -72,6 +72,49 @@ class NoteToolsTest {
     }
 
     @Test
+    fun deleteNoteTool_requiresConfirmationAndHandlesInvalidArguments() {
+        val repo = LocalNoteRepository(File(tempFolder.root, "notes-confirmation.json"))
+        val note = repo.save("Купить молоко")
+        repo.save("Купить хлеб")
+        val tool = DeleteNoteTool(repo)
+
+        val missingArguments = tool.execute(JSONObject())
+        assertFalse(missingArguments.ok)
+        assertFalse(missingArguments.payload.optBoolean("confirmation_required", false))
+        assertEquals(2, repo.list().size)
+
+        val blankArguments = tool.execute(
+            JSONObject()
+                .put("id", "  ")
+                .put("query", "  ")
+        )
+        assertFalse(blankArguments.ok)
+        assertEquals(2, repo.list().size)
+
+        val caseInsensitiveQuery = tool.execute(JSONObject().put("query", "МОЛОКО"))
+        assertFalse(caseInsensitiveQuery.ok)
+        assertTrue(caseInsensitiveQuery.payload.optBoolean("confirmation_required", false))
+        assertEquals("delete_note", caseInsensitiveQuery.payload.optString("action"))
+        assertEquals(note.id, caseInsensitiveQuery.payload.optString("id"))
+        assertEquals(2, repo.list().size)
+
+        val noMatch = tool.execute(JSONObject().put("query", "несуществующая заметка"))
+        assertFalse(noMatch.ok)
+        assertFalse(noMatch.payload.optBoolean("confirmation_required", false))
+        assertEquals(2, repo.list().size)
+
+        val idTakesPriority = tool.execute(
+            JSONObject()
+                .put("id", " ${note.id} ")
+                .put("query", "несуществующая заметка")
+        )
+        assertFalse(idTakesPriority.ok)
+        assertTrue(idTakesPriority.payload.optBoolean("confirmation_required", false))
+        assertEquals(note.id, idTakesPriority.payload.optString("id"))
+        assertEquals(2, repo.list().size)
+    }
+
+    @Test
     fun noteTools_handleJsonNullOptionalParameters() {
         val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
         repo.save("Buy coffee beans")
