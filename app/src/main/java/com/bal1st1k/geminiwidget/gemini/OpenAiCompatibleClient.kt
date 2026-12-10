@@ -2,6 +2,7 @@ package com.bal1st1k.geminiwidget.gemini
 
 import com.bal1st1k.geminiwidget.config.optNonNullString
 import com.bal1st1k.geminiwidget.config.optTrimmedString
+import com.bal1st1k.geminiwidget.tools.ToolExecutionResult
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
 import org.json.JSONArray
 import org.json.JSONException
