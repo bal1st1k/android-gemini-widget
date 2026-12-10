@@ -61,4 +61,13 @@ class LocalNoteRepositoryTest {
         val note = repo.save("Original text")
         repo.update(note.id, "   ")
     }
+
+    @Test
+    fun list_recoversGracefullyFromCorruptedJsonFile() {
+        val file = File(tempFolder.root, "notes.json")
+        file.writeText("{not-valid-json", Charsets.UTF_8)
+
+        val repo = LocalNoteRepository(file)
+        assertTrue(repo.list().isEmpty())
+    }
 }

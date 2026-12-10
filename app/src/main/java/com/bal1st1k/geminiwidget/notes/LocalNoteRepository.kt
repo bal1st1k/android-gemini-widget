@@ -1,9 +1,14 @@
 package com.bal1st1k.geminiwidget.notes
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * File-backed JSON implementation of [NoteRepository].
@@ -13,7 +18,7 @@ class LocalNoteRepository(
     private val clockMillis: () -> Long = System::currentTimeMillis
 ) : NoteRepository {
 
-    private val lock = Any()
+    private val lock = lockFor(storageFile)
 
     override fun save(text: String): SavedNote {
         val normalized = text.trim()
@@ -69,19 +74,26 @@ class LocalNoteRepository(
         val raw = storageFile.readText(Charsets.UTF_8).trim()
         if (raw.isEmpty()) return emptyList()
 
-        val array = JSONArray(raw)
-        val result = ArrayList<SavedNote>(array.length())
-        for (i in 0 until array.length()) {
-            val item = array.getJSONObject(i)
-            result.add(
-                SavedNote(
-                    id = item.getString("id"),
-                    text = item.getString("text"),
-                    createdAtMillis = item.getLong("createdAtMillis")
+        return try {
+            val array = JSONArray(raw)
+            val result = ArrayList<SavedNote>(array.length())
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id", "").trim()
+                val text = item.optString("text", "")
+                if (id.isEmpty() || !item.has("createdAtMillis")) continue
+                result.add(
+                    SavedNote(
+                        id = id,
+                        text = text,
+                        createdAtMillis = item.getLong("createdAtMillis")
+                    )
                 )
-            )
+            }
+            result
+        } catch (_: JSONException) {
+            emptyList()
         }
-        return result
     }
 
     private fun writeAllLocked(notes: List<SavedNote>) {
@@ -98,9 +110,32 @@ class LocalNoteRepository(
         }
         val tmpFile = File(storageFile.parentFile, "${storageFile.name}.tmp")
         tmpFile.writeText(array.toString(), Charsets.UTF_8)
-        if (!tmpFile.renameTo(storageFile)) {
-            storageFile.writeText(array.toString(), Charsets.UTF_8)
-            tmpFile.delete()
+        try {
+            Files.move(
+                tmpFile.toPath(),
+                storageFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(
+                tmpFile.toPath(),
+                storageFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+
+    companion object {
+        private val locks = ConcurrentHashMap<String, Any>()
+
+        private fun lockFor(file: File): Any {
+            val key = try {
+                file.canonicalPath
+            } catch (_: Exception) {
+                file.absolutePath
+            }
+            return locks.computeIfAbsent(key) { Any() }
         }
     }
 }

@@ -104,7 +104,19 @@ class SaveClassScheduleTool(
                 )
             }
             val endRaw = item.optTrimmedString("end_time").orEmpty()
-            val endNormalized = if (endRaw.isNotEmpty()) ScheduleCalculator.normalizeTime(endRaw) else null
+            val endNormalized = if (endRaw.isNotEmpty()) {
+                ScheduleCalculator.normalizeTime(endRaw)
+                    ?: return ToolExecutionResult(
+                        ok = false,
+                        payload = JSONObject().put(
+                            "error",
+                            "Invalid class entry at index $i: invalid end_time (expected HH:mm)."
+                        ),
+                        displaySummary = "invalid class entry"
+                    )
+            } else {
+                null
+            }
             val room = item.optTrimmedString("room")
             val weekType = WeekType.parse(item.optTrimmedString("week_type"))
 

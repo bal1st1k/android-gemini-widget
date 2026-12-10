@@ -25,6 +25,7 @@ class AssistantPromptTest {
         assertTrue(prompt.contains("save_note"))
         assertTrue(prompt.contains("get_notes"))
         assertTrue(prompt.contains("delete_note"))
+        assertTrue(prompt.contains("update_note"))
         assertTrue(prompt.contains("get_calendar_events"))
         assertTrue(prompt.contains("save_class_schedule"))
         assertTrue(prompt.contains("get_class_schedule"))

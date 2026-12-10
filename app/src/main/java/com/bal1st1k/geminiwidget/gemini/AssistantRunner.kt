@@ -74,7 +74,9 @@ class AssistantRunner internal constructor(
         val provider = providerSelector()
         val apiKey = apiKeyProvider(provider)
         if (provider.requiresApiKey && apiKey.isNullOrBlank()) {
-            onError(missingKeyMessage(provider))
+            mainDispatcher {
+                onError(missingKeyMessage(provider))
+            }
             return
         }
 
@@ -109,12 +111,11 @@ class AssistantRunner internal constructor(
             return
         }
 
-        previewWriter("> $trimmed\nThinking...")
-        widgetRefresher()
-
         val model = modelProvider(provider)
         val endpoint = endpointProvider(provider)
         executor.execute {
+            previewWriter("> $trimmed\nThinking...")
+            mainDispatcher { widgetRefresher() }
             try {
                 val result = executeTurn(provider, endpoint, apiKey, model, trimmed)
                 previewWriter(result.replyText)

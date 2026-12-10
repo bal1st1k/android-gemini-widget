@@ -28,6 +28,16 @@ class WakeOnLanTest {
         WakeOnLan.parseMac("d4:25:8b:dc:4c:zz")
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun parseMac_rejectsSignedHexOctet() {
+        WakeOnLan.parseMac("-1:23:45:67:89:ab")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun sendMagicPacket_rejectsBlankBroadcastIp() {
+        WakeOnLan.sendMagicPacket("d4:25:8b:dc:4c:cc", broadcastIp = "   ")
+    }
+
     @Test
     fun buildMagicPacket_produces102BytesWithHeaderAnd16MacRepetitions() {
         val mac = WakeOnLan.parseMac("d4:25:8b:dc:4c:cc")

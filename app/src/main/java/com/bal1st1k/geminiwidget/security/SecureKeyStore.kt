@@ -79,12 +79,24 @@ class SecureKeyStore(context: Context) {
         if (provider == AiProvider.GEMINI) KEY_API_KEY_BLOB else "$KEY_PROVIDER_PREFIX${provider.name}"
 
     private fun getExistingSecretKey(): SecretKey? {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        return try {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        } catch (_: GeneralSecurityException) {
+            null
+        }
     }
 
-    private fun getOrCreateSecretKey(): SecretKey {
-        getExistingSecretKey()?.let { return it }
+    private fun getOrCreateSecretKey(): SecretKey = synchronized(keyLock) {
+        getExistingSecretKey()?.let { return@synchronized it }
+        try {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS)
+            }
+        } catch (_: GeneralSecurityException) {
+            // Proceed to generate a fresh key below.
+        }
         val keyGenerator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
             ANDROID_KEYSTORE
@@ -98,10 +110,11 @@ class SecureKeyStore(context: Context) {
             .setKeySize(256)
             .build()
         keyGenerator.init(spec)
-        return keyGenerator.generateKey()
+        keyGenerator.generateKey()
     }
 
     companion object {
+        private val keyLock = Any()
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "gemini_widget_api_key"
         private const val PREFS_NAME = "gemini_widget_secure_prefs"

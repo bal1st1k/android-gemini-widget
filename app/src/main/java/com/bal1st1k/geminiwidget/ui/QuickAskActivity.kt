@@ -17,7 +17,9 @@ import android.widget.Toast
 import com.bal1st1k.geminiwidget.R
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.config.ThemeConfig
+import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.gemini.AssistantRunner
+import java.util.concurrent.Executors
 
 /**
  * Floating translucent Quick Ask dialog docked above the keyboard so users can send text
@@ -26,7 +28,12 @@ import com.bal1st1k.geminiwidget.gemini.AssistantRunner
 class QuickAskActivity : Activity() {
 
     private lateinit var assistantRunner: AssistantRunner
+    private val pendingCalendarQueue = mutableListOf<org.json.JSONObject>()
     private var waitingCalendarCreation: org.json.JSONObject? = null
+    private var activeDialog: AlertDialog? = null
+    private var isBusy: Boolean = false
+    private var keyboardFocusRunnable: Runnable? = null
+    private val calendarExecutor = Executors.newSingleThreadExecutor()
 
     private lateinit var rootView: View
     private lateinit var cardView: LinearLayout
@@ -59,6 +66,7 @@ class QuickAskActivity : Activity() {
         rootView.setOnClickListener { dismissOverlay() }
         closeButton.setOnClickListener { dismissOverlay() }
         micButton.setOnClickListener {
+            if (isBusy) return@setOnClickListener
             VoiceInputHelper.launchSpeechRecognizer(this, getString(R.string.voice_prompt))
         }
         sendButton.setOnClickListener {
@@ -81,7 +89,10 @@ class QuickAskActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyTheme()
-        handleIntent(intent, allowVoiceLaunch = true)
+        if (!isBusy) {
+            setBusy(false)
+            handleIntent(intent, allowVoiceLaunch = true)
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -101,6 +112,7 @@ class QuickAskActivity : Activity() {
     }
 
     private fun handleIntent(intent: Intent?, allowVoiceLaunch: Boolean) {
+        if (isBusy) return
         val startVoice = intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true
         if (startVoice && allowVoiceLaunch) {
             val launched = VoiceInputHelper.launchSpeechRecognizer(this, getString(R.string.voice_prompt))
@@ -114,16 +126,29 @@ class QuickAskActivity : Activity() {
 
     private fun focusInputAndShowKeyboard() {
         commandInput.requestFocus()
-        commandInput.postDelayed({
+        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
+        val runnable = Runnable {
+            if (isFinishing || isDestroyed) return@Runnable
             val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(commandInput, InputMethodManager.SHOW_IMPLICIT)
-        }, 80)
+        }
+        keyboardFocusRunnable = runnable
+        commandInput.postDelayed(runnable, 80)
+    }
+
+    private fun setBusy(busy: Boolean) {
+        isBusy = busy
+        sendButton.isEnabled = !busy
+        commandInput.isEnabled = !busy
+        micButton.isEnabled = !busy
     }
 
     private fun submitAndClose(rawQuery: String) {
+        if (isBusy) return
         val query = rawQuery.trim()
         if (query.isEmpty()) return
 
+        setBusy(true)
         val pendingDeletions = mutableListOf<PendingNoteDeletion>()
         assistantRunner.runCommandAsync(
             query,
@@ -132,39 +157,19 @@ class QuickAskActivity : Activity() {
                 pendingDeletions.clear()
                 pendingDeletions.addAll(collectPendingNoteDeletions(result.toolCalls))
 
-                val pendingCalendar = collectPendingCalendarCreations(result.toolCalls).toMutableList()
-
-                fun showNextCalendarCreation() {
-                    val calendarPayload = pendingCalendar.firstOrNull()
-                    if (calendarPayload == null) {
-                        dismissOverlay()
-                        return
-                    }
-                    pendingCalendar.removeAt(0)
-                    val title = calendarPayload.optString("title", "Новое событие")
-                    val startIso = calendarPayload.optString("start_iso", "")
-                    val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
-                    AlertDialog.Builder(this)
-                        .setTitle("Создать событие в календаре?")
-                        .setMessage(message)
-                        .setNegativeButton("Отмена") { _, _ -> showNextCalendarCreation() }
-                        .setPositiveButton("Создать") { _, _ ->
-                            waitingCalendarCreation = calendarPayload
-                            createConfirmedCalendarEvent(calendarPayload)
-                            showNextCalendarCreation()
-                        }
-                        .setOnCancelListener { showNextCalendarCreation() }
-                        .show()
-                }
+                pendingCalendarQueue.clear()
+                pendingCalendarQueue.addAll(collectPendingCalendarCreations(result.toolCalls))
 
                 fun showNextDeletion() {
+                    if (isFinishing || isDestroyed) return
                     val deletion = pendingDeletions.firstOrNull()
                     if (deletion == null) {
                         showNextCalendarCreation()
                         return
                     }
                     pendingDeletions.removeAt(0)
-                    AlertDialog.Builder(this)
+                    activeDialog?.dismiss()
+                    activeDialog = AlertDialog.Builder(this)
                         .setTitle("Удалить заметку?")
                         .setMessage(deletion.text)
                         .setNegativeButton("Отмена") { _, _ -> showNextDeletion() }
@@ -184,13 +189,36 @@ class QuickAskActivity : Activity() {
             },
             onError = { message ->
                 if (!isFinishing && !isDestroyed) {
+                    setBusy(false)
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     dismissOverlay()
                 }
             }
         )
-        sendButton.isEnabled = false
-        commandInput.isEnabled = false
+    }
+
+    private fun showNextCalendarCreation() {
+        if (isFinishing || isDestroyed) return
+        val calendarPayload = pendingCalendarQueue.firstOrNull()
+        if (calendarPayload == null) {
+            setBusy(false)
+            dismissOverlay()
+            return
+        }
+        pendingCalendarQueue.removeAt(0)
+        val title = calendarPayload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
+        val startIso = calendarPayload.optTrimmedString("start_iso").orEmpty()
+        val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
+        activeDialog?.dismiss()
+        activeDialog = AlertDialog.Builder(this)
+            .setTitle("Создать событие в календаре?")
+            .setMessage(message)
+            .setNegativeButton("Отмена") { _, _ -> showNextCalendarCreation() }
+            .setPositiveButton("Создать") { _, _ ->
+                createConfirmedCalendarEvent(calendarPayload)
+            }
+            .setOnCancelListener { showNextCalendarCreation() }
+            .show()
     }
 
     private fun dismissOverlay() {
@@ -425,27 +453,38 @@ class QuickAskActivity : Activity() {
     private fun createConfirmedCalendarEvent(calendarPayload: org.json.JSONObject) {
         val arguments = org.json.JSONObject(calendarPayload.toString())
         arguments.put("confirmed", true)
-        val execution = assistantRunner.toolRegistry.execute(
-            com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool.NAME,
-            arguments
-        )
-        if (execution.ok) {
-            waitingCalendarCreation = null
-            Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
-        } else if (execution.payload.optBoolean("permission_required", false)) {
-            val missing = arrayOf(
-                android.Manifest.permission.READ_CALENDAR,
-                android.Manifest.permission.WRITE_CALENDAR
-            ).filter {
-                checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        calendarExecutor.execute {
+            val execution = assistantRunner.toolRegistry.execute(
+                com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool.NAME,
+                arguments
+            )
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (execution.ok) {
+                    waitingCalendarCreation = null
+                    Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+                    showNextCalendarCreation()
+                } else if (execution.payload.optBoolean("permission_required", false)) {
+                    val missing = arrayOf(
+                        android.Manifest.permission.READ_CALENDAR,
+                        android.Manifest.permission.WRITE_CALENDAR
+                    ).filter {
+                        checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missing.isNotEmpty()) {
+                        waitingCalendarCreation = calendarPayload
+                        requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
+                    } else {
+                        waitingCalendarCreation = null
+                        showNextCalendarCreation()
+                    }
+                } else {
+                    waitingCalendarCreation = null
+                    val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                    showNextCalendarCreation()
+                }
             }
-            if (missing.isNotEmpty()) {
-                requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
-            }
-        } else {
-            waitingCalendarCreation = null
-            val error = execution.payload.optString("error", execution.displaySummary)
-            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -463,10 +502,21 @@ class QuickAskActivity : Activity() {
             waitingCalendarCreation = null
             if (granted && payload != null) {
                 createConfirmedCalendarEvent(payload)
-            } else if (payload != null) {
-                Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
+            } else {
+                if (payload != null) {
+                    Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
+                }
+                showNextCalendarCreation()
             }
         }
+    }
+
+    override fun onDestroy() {
+        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
+        activeDialog?.dismiss()
+        activeDialog = null
+        calendarExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     companion object {

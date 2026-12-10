@@ -86,12 +86,6 @@ class DeleteNoteTool(
         displaySummary = "requires confirmation"
     )
 
-    private fun ok(id: String) = ToolExecutionResult(
-        ok = true,
-        payload = JSONObject().put("deleted", true).put("id", id),
-        displaySummary = "note deleted"
-    )
-
     private fun fail(error: String, summary: String) = ToolExecutionResult(
         ok = false,
         payload = JSONObject().put("deleted", false).put("error", error),

@@ -39,7 +39,7 @@ object ColorPickerDialog {
         title: String,
         initialColor: Int,
         onColorSelected: (Int) -> Unit
-    ) {
+    ): AlertDialog {
         var currentColor = initialColor or 0xFF000000.toInt()
         var isSyncing = false
 
@@ -193,7 +193,7 @@ object ColorPickerDialog {
 
         updateUi(updateHex = true, updateSliders = true)
 
-        AlertDialog.Builder(context)
+        return AlertDialog.Builder(context)
             .setTitle(title)
             .setView(root)
             .setPositiveButton("Apply") { _, _ -> onColorSelected(currentColor) }

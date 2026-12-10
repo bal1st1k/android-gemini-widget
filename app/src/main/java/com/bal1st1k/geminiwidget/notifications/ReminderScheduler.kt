@@ -67,7 +67,7 @@ class ReminderScheduler(
             if (reminder.triggerAtMillis <= nowMillis) {
                 repository.removeReminder(reminder.id)
             } else {
-                scheduleOneOff(reminder)
+                scheduleOneOffAlarm(reminder)
             }
         }
     }
@@ -103,6 +103,11 @@ class ReminderScheduler(
     override fun scheduleOneOff(reminder: OneOffReminder) {
         ensureChannel(appContext)
         repository.addReminder(reminder)
+        scheduleOneOffAlarm(reminder)
+    }
+
+    private fun scheduleOneOffAlarm(reminder: OneOffReminder) {
+        ensureChannel(appContext)
         val requestCode = safeOneOffCode(reminder.id)
         val intent = Intent(appContext, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_ONE_OFF

@@ -41,7 +41,15 @@ class GetClassScheduleTool(
         val now = clock()
         val config = repository.loadConfig()
         val dayFilter = if (arguments.has("day_of_week") && !arguments.isNull("day_of_week")) {
-            arguments.optInt("day_of_week", -1).takeIf { it in 1..7 }
+            val rawDay = arguments.optInt("day_of_week", -1)
+            if (rawDay !in 1..7) {
+                return ToolExecutionResult(
+                    ok = false,
+                    payload = JSONObject().put("error", "day_of_week must be between 1 (Monday) and 7 (Sunday)."),
+                    displaySummary = "invalid day_of_week"
+                )
+            }
+            rawDay
         } else {
             null
         }

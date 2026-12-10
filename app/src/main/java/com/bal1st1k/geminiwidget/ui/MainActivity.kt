@@ -36,6 +36,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import com.bal1st1k.geminiwidget.config.optTrimmedString
 
 /**
@@ -57,6 +58,9 @@ class MainActivity : Activity() {
     private lateinit var noteRepository: NoteRepository
     private val pendingCalendarCreations = mutableListOf<org.json.JSONObject>()
     private var waitingCalendarCreation: org.json.JSONObject? = null
+    private var activeDialog: AlertDialog? = null
+    private var keyboardFocusRunnable: Runnable? = null
+    private val calendarExecutor = Executors.newSingleThreadExecutor()
 
     private lateinit var rootView: View
     private lateinit var headerLayout: LinearLayout
@@ -153,8 +157,29 @@ class MainActivity : Activity() {
 
         outputView.text = getString(R.string.welcome_text)
         applyCurrentTheme(force = true)
-        handleLaunchIntent(intent, allowVoiceLaunch = savedInstanceState == null)
-        requestStartupPermissionsIfNeeded()
+        if (savedInstanceState == null) {
+            handleLaunchIntent(intent, allowVoiceLaunch = true)
+            requestStartupPermissionsIfNeeded()
+        } else {
+            val restoredTab = savedInstanceState.getString(STATE_ACTIVE_TAB)
+                ?.let { runCatching { ActiveTab.valueOf(it) }.getOrNull() }
+            if (restoredTab != null) {
+                switchTab(restoredTab)
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_ACTIVE_TAB, activeTab.name)
+    }
+
+    override fun onDestroy() {
+        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
+        activeDialog?.dismiss()
+        activeDialog = null
+        calendarExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -778,10 +803,14 @@ class MainActivity : Activity() {
 
     private fun focusCommandInput() {
         commandInput.requestFocus()
-        commandInput.postDelayed({
+        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
+        val runnable = Runnable {
+            if (isFinishing || isDestroyed) return@Runnable
             val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(commandInput, InputMethodManager.SHOW_IMPLICIT)
-        }, 120)
+        }
+        keyboardFocusRunnable = runnable
+        commandInput.postDelayed(runnable, 120)
     }
 
     private fun submitCommand(
@@ -844,11 +873,19 @@ class MainActivity : Activity() {
             requestCalendarPermissionsIfNeeded()
         }
 
+        pendingCalendarCreations.addAll(collectPendingCalendarCreations(result.toolCalls))
+
         val pendingDeletions = collectPendingNoteDeletions(result.toolCalls).toMutableList()
         fun showNextDeletion() {
-            val deletion = pendingDeletions.firstOrNull() ?: return
+            if (isFinishing || isDestroyed) return
+            val deletion = pendingDeletions.firstOrNull()
+            if (deletion == null) {
+                showNextCalendarCreation()
+                return
+            }
             pendingDeletions.removeAt(0)
-            AlertDialog.Builder(this)
+            activeDialog?.dismiss()
+            activeDialog = AlertDialog.Builder(this)
                 .setTitle("Удалить заметку?")
                 .setMessage(deletion.text)
                 .setNegativeButton("Отмена") { _, _ -> showNextDeletion() }
@@ -865,28 +902,26 @@ class MainActivity : Activity() {
                 .show()
         }
         showNextDeletion()
+    }
 
-        val pendingCalendar = collectPendingCalendarCreations(result.toolCalls).toMutableList()
-        fun showNextCalendarCreation() {
-            val calendarPayload = pendingCalendar.firstOrNull() ?: return
-            pendingCalendar.removeAt(0)
-            val title = calendarPayload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
-            val startIso = calendarPayload.optTrimmedString("start_iso").orEmpty()
-            val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
+    private fun showNextCalendarCreation() {
+        if (isFinishing || isDestroyed) return
+        val calendarPayload = pendingCalendarCreations.firstOrNull() ?: return
+        pendingCalendarCreations.removeAt(0)
+        val title = calendarPayload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
+        val startIso = calendarPayload.optTrimmedString("start_iso").orEmpty()
+        val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
 
-            AlertDialog.Builder(this)
-                .setTitle("Создать событие в календаре?")
-                .setMessage(message)
-                .setNegativeButton("Отмена") { _, _ -> showNextCalendarCreation() }
-                .setPositiveButton("Создать") { _, _ ->
-                    waitingCalendarCreation = calendarPayload
-                    createConfirmedCalendarEvent(calendarPayload)
-                    showNextCalendarCreation()
-                }
-                .setOnCancelListener { showNextCalendarCreation() }
-                .show()
-        }
-        showNextCalendarCreation()
+        activeDialog?.dismiss()
+        activeDialog = AlertDialog.Builder(this)
+            .setTitle("Создать событие в календаре?")
+            .setMessage(message)
+            .setNegativeButton("Отмена") { _, _ -> showNextCalendarCreation() }
+            .setPositiveButton("Создать") { _, _ ->
+                createConfirmedCalendarEvent(calendarPayload)
+            }
+            .setOnCancelListener { showNextCalendarCreation() }
+            .show()
     }
 
     private fun onAssistantError(message: String) {
@@ -2027,8 +2062,11 @@ class MainActivity : Activity() {
             waitingCalendarCreation = null
             if (granted && payload != null) {
                 createConfirmedCalendarEvent(payload)
-            } else if (payload != null) {
-                Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
+            } else {
+                if (payload != null) {
+                    Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
+                }
+                showNextCalendarCreation()
             }
         }
     }
@@ -2036,19 +2074,35 @@ class MainActivity : Activity() {
     private fun createConfirmedCalendarEvent(calendarPayload: org.json.JSONObject) {
         val arguments = org.json.JSONObject(calendarPayload.toString())
         arguments.put("confirmed", true)
-        val execution = assistantRunner.toolRegistry.execute(
-            CreateCalendarEventTool.NAME,
-            arguments
-        )
-        if (execution.ok) {
-            waitingCalendarCreation = null
-            Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
-        } else if (execution.payload.optBoolean("permission_required", false)) {
-            requestCalendarPermissionsIfNeeded()
-        } else {
-            waitingCalendarCreation = null
-            val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
-            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+        calendarExecutor.execute {
+            val execution = assistantRunner.toolRegistry.execute(
+                CreateCalendarEventTool.NAME,
+                arguments
+            )
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (execution.ok) {
+                    waitingCalendarCreation = null
+                    Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+                    showNextCalendarCreation()
+                } else if (execution.payload.optBoolean("permission_required", false)) {
+                    val missing = CALENDAR_PERMISSIONS.filter {
+                        checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missing.isNotEmpty()) {
+                        waitingCalendarCreation = calendarPayload
+                        requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
+                    } else {
+                        waitingCalendarCreation = null
+                        showNextCalendarCreation()
+                    }
+                } else {
+                    waitingCalendarCreation = null
+                    val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                    showNextCalendarCreation()
+                }
+            }
         }
     }
 
@@ -2056,6 +2110,7 @@ class MainActivity : Activity() {
         const val EXTRA_FOCUS_INPUT = "com.bal1st1k.geminiwidget.EXTRA_FOCUS_INPUT"
         const val EXTRA_OPEN_NOTES = "com.bal1st1k.geminiwidget.EXTRA_OPEN_NOTES"
         const val EXTRA_MIC_ACTION = "com.bal1st1k.geminiwidget.EXTRA_MIC_ACTION"
+        private const val STATE_ACTIVE_TAB = "state_active_tab"
         private const val REQUEST_CALENDAR_PERMISSIONS = 1001
         private const val REQUEST_STARTUP_PERMISSIONS = 1002
         private val CALENDAR_PERMISSIONS = arrayOf(

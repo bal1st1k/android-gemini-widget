@@ -2,6 +2,7 @@ package com.bal1st1k.geminiwidget.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.graphics.Color
@@ -48,6 +49,7 @@ class SettingsActivity : Activity() {
     private lateinit var appConfig: AppConfig
     private lateinit var secureKeyStore: SecureKeyStore
     private lateinit var scheduleRepository: JsonScheduleRepository
+    private var activeDialog: Dialog? = null
 
     private lateinit var scrollSettings: ScrollView
     private lateinit var tabButtons: Map<SettingsTab, Button>
@@ -229,7 +231,8 @@ class SettingsActivity : Activity() {
         }
 
         nightStartHourBtn.setOnClickListener {
-            TimePickerDialog(
+            activeDialog?.dismiss()
+            activeDialog = TimePickerDialog(
                 this,
                 { _, hourOfDay, _ ->
                     draftNightStartHour = hourOfDay.coerceIn(0, 23)
@@ -243,11 +246,12 @@ class SettingsActivity : Activity() {
                 draftNightStartHour,
                 0,
                 true
-            ).show()
+            ).also { it.show() }
         }
 
         nightEndHourBtn.setOnClickListener {
-            TimePickerDialog(
+            activeDialog?.dismiss()
+            activeDialog = TimePickerDialog(
                 this,
                 { _, hourOfDay, _ ->
                     draftNightEndHour = hourOfDay.coerceIn(0, 23)
@@ -261,35 +265,39 @@ class SettingsActivity : Activity() {
                 draftNightEndHour,
                 0,
                 true
-            ).show()
+            ).also { it.show() }
         }
 
         pickDayThemeBtn.setOnClickListener { showStylePickerDialog(isDay = true) }
         pickNightThemeBtn.setOnClickListener { showStylePickerDialog(isDay = false) }
 
         findViewById<View>(R.id.row_color_bg).setOnClickListener {
-            ColorPickerDialog.show(this, "Background color", draftTheme.backgroundColor) { color ->
+            activeDialog?.dismiss()
+            activeDialog = ColorPickerDialog.show(this, "Background color", draftTheme.backgroundColor) { color ->
                 draftTheme = draftTheme.copy(backgroundColor = color)
                 persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
         findViewById<View>(R.id.row_color_surface).setOnClickListener {
-            ColorPickerDialog.show(this, "Surface color", draftTheme.surfaceColor) { color ->
+            activeDialog?.dismiss()
+            activeDialog = ColorPickerDialog.show(this, "Surface color", draftTheme.surfaceColor) { color ->
                 draftTheme = draftTheme.copy(surfaceColor = color)
                 persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
         findViewById<View>(R.id.row_color_text).setOnClickListener {
-            ColorPickerDialog.show(this, "Text color", draftTheme.textColor) { color ->
+            activeDialog?.dismiss()
+            activeDialog = ColorPickerDialog.show(this, "Text color", draftTheme.textColor) { color ->
                 draftTheme = draftTheme.copy(textColor = color)
                 persistAppearanceLive()
                 refreshAppearanceUi()
             }
         }
         findViewById<View>(R.id.row_color_accent).setOnClickListener {
-            ColorPickerDialog.show(this, "Accent color", draftTheme.accentColor) { color ->
+            activeDialog?.dismiss()
+            activeDialog = ColorPickerDialog.show(this, "Accent color", draftTheme.accentColor) { color ->
                 draftTheme = draftTheme.copy(accentColor = color)
                 persistAppearanceLive()
                 refreshAppearanceUi()
@@ -602,7 +610,8 @@ class SettingsActivity : Activity() {
         val currentSelection = if (isDay) draftDayStyle else draftNightStyle
         val checkedIndex = styles.indexOf(currentSelection).coerceAtLeast(0)
 
-        AlertDialog.Builder(this)
+        activeDialog?.dismiss()
+        activeDialog = AlertDialog.Builder(this)
             .setTitle(if (isDay) "Select Day Theme" else "Select Night Theme")
             .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
                 val picked = styles[which]
@@ -622,6 +631,12 @@ class SettingsActivity : Activity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    override fun onDestroy() {
+        activeDialog?.dismiss()
+        activeDialog = null
+        super.onDestroy()
     }
 
     private fun renderThemeGrid() {

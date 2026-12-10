@@ -88,7 +88,7 @@ class UrlConnectionHttpTransport(
             val stream = if (status in 200..299) {
                 connection.inputStream
             } else {
-                connection.errorStream ?: connection.inputStream
+                connection.errorStream
             }
             val responseBody = readStream(stream)
             HttpResponse(statusCode = status, body = responseBody)

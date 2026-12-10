@@ -6,7 +6,6 @@ import com.bal1st1k.geminiwidget.notifications.ReminderScheduling
 import com.bal1st1k.geminiwidget.schedule.OneOffReminder
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -90,7 +89,7 @@ class ScheduleNotificationTool(
         )
         scheduler.scheduleOneOff(reminder)
 
-        val formattedIso = triggerZdt.withZoneSameInstant(ZoneId.systemDefault())
+        val formattedIso = triggerZdt.withZoneSameInstant(now.zone)
             .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
         return ToolExecutionResult(

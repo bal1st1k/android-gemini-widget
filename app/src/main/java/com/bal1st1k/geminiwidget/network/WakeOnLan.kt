@@ -22,8 +22,11 @@ object WakeOnLan {
         }
         val bytes = ByteArray(MAC_OCTETS)
         for (i in 0 until MAC_OCTETS) {
-            val octet = parts[i].toIntOrNull(16)
-                ?: throw IllegalArgumentException("Invalid hex octet '${parts[i]}' in MAC '$mac'")
+            val part = parts[i]
+            if (!part.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+                throw IllegalArgumentException("Invalid hex octet '$part' in MAC '$mac'")
+            }
+            val octet = part.toInt(16)
             bytes[i] = octet.toByte()
         }
         return bytes
@@ -50,9 +53,11 @@ object WakeOnLan {
         port: Int = 9
     ) {
         require(port in 1..65535) { "Invalid UDP port: $port" }
+        val targetIp = broadcastIp.trim()
+        require(targetIp.isNotEmpty()) { "Broadcast IP must not be blank" }
         val macBytes = parseMac(mac)
         val payload = buildMagicPacket(macBytes)
-        val address = InetAddress.getByName(broadcastIp.trim())
+        val address = InetAddress.getByName(targetIp)
         DatagramSocket().use { socket ->
             socket.broadcast = true
             val datagram = DatagramPacket(payload, payload.size, address, port)

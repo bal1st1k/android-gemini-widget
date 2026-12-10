@@ -83,7 +83,15 @@ class GeminiInteractionsClient(
             val resultSteps = JSONArray()
             for (call in functionCalls) {
                 val startNs = System.nanoTime()
-                val execResult = toolRegistry.execute(call.name, call.arguments)
+                val execResult = if (call.argumentError != null) {
+                    ToolExecutionResult(
+                        ok = false,
+                        payload = JSONObject().put("error", call.argumentError),
+                        displaySummary = "invalid arguments"
+                    )
+                } else {
+                    toolRegistry.execute(call.name, call.arguments)
+                }
                 val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
                 toolCallLogs.add(
                     ToolCallLog(
@@ -169,26 +177,38 @@ class GeminiInteractionsClient(
             if (step.optTrimmedString("type") == "function_call") {
                 val id = step.optTrimmedString("id").orEmpty()
                 val name = step.optTrimmedString("name").orEmpty()
-                val arguments = parseArguments(step.opt("arguments"))
+                val (arguments, argumentError) = parseArguments(step.opt("arguments"))
                 if (id.isNotBlank() && name.isNotBlank()) {
-                    calls.add(ParsedFunctionCall(id = id, name = name, arguments = arguments))
+                    calls.add(
+                        ParsedFunctionCall(
+                            id = id,
+                            name = name,
+                            arguments = arguments,
+                            argumentError = argumentError
+                        )
+                    )
                 }
             }
         }
         return calls
     }
 
-    private fun parseArguments(raw: Any?): JSONObject = when (raw) {
-        is JSONObject -> raw
+    private fun parseArguments(raw: Any?): Pair<JSONObject, String?> = when (raw) {
+        is JSONObject -> raw to null
         is String -> {
             val trimmed = raw.trim()
-            if (trimmed.isEmpty()) JSONObject() else try {
-                JSONObject(trimmed)
-            } catch (_: JSONException) {
-                JSONObject()
+            if (trimmed.isEmpty()) {
+                JSONObject() to null
+            } else {
+                try {
+                    JSONObject(trimmed) to null
+                } catch (e: JSONException) {
+                    JSONObject() to "Malformed JSON arguments: ${e.message ?: "invalid JSON"}"
+                }
             }
         }
-        else -> JSONObject()
+        null, JSONObject.NULL -> JSONObject() to null
+        else -> JSONObject() to "Malformed tool arguments: expected JSON object."
     }
 
     private fun extractModelOutputText(steps: JSONArray): String {
@@ -228,7 +248,8 @@ class GeminiInteractionsClient(
     private data class ParsedFunctionCall(
         val id: String,
         val name: String,
-        val arguments: JSONObject
+        val arguments: JSONObject,
+        val argumentError: String? = null
     )
 
     companion object {

@@ -95,9 +95,17 @@ class OpenAiCompatibleClient(
                     continue
                 }
 
-                val argsJson = parseArguments(fnObj.opt("arguments"))
+                val (argsJson, argError) = parseArguments(fnObj.opt("arguments"))
                 val startNs = System.nanoTime()
-                val execResult = toolRegistry.execute(fnName, argsJson)
+                val execResult = if (argError != null) {
+                    ToolExecutionResult(
+                        ok = false,
+                        payload = JSONObject().put("error", argError),
+                        displaySummary = "invalid arguments"
+                    )
+                } else {
+                    toolRegistry.execute(fnName, argsJson)
+                }
                 val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
 
                 toolCallLogs.add(
@@ -126,6 +134,7 @@ class OpenAiCompatibleClient(
             put("messages", messages)
         }
         val finalJson = postChatCompletion(endpoint.trim(), headers, finalPayload)
+        lastId = finalJson.optTrimmedString("id") ?: lastId
         val finalMsg = finalJson.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
         val finalReply = finalMsg?.let { extractContentText(it) }.orEmpty()
             .ifBlank { "Exceeded max tool-calling rounds." }
@@ -163,18 +172,23 @@ class OpenAiCompatibleClient(
         }
     }
 
-    private fun parseArguments(raw: Any?): JSONObject {
+    private fun parseArguments(raw: Any?): Pair<JSONObject, String?> {
         return when (raw) {
-            is JSONObject -> raw
+            is JSONObject -> raw to null
             is String -> {
                 val trimmed = raw.trim()
-                if (trimmed.isEmpty()) JSONObject() else try {
-                    JSONObject(trimmed)
-                } catch (_: JSONException) {
-                    JSONObject()
+                if (trimmed.isEmpty()) {
+                    JSONObject() to null
+                } else {
+                    try {
+                        JSONObject(trimmed) to null
+                    } catch (e: JSONException) {
+                        JSONObject() to "Malformed JSON arguments: ${e.message ?: "invalid JSON"}"
+                    }
                 }
             }
-            else -> JSONObject()
+            null, JSONObject.NULL -> JSONObject() to null
+            else -> JSONObject() to "Malformed tool arguments: expected JSON object."
         }
     }
 

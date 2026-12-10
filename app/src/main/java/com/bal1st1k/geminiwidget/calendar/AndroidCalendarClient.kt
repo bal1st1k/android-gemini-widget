@@ -469,10 +469,15 @@ class AndroidCalendarClient(
                 startZdt.plusHours(1)
             }
 
+            val eventTimezoneId = when (val zone = startZdt.zone) {
+                is ZoneOffset -> if (zone == ZoneOffset.UTC) "UTC" else defaultZone.id
+                else -> zone.id
+            }
+
             return ResolvedTimeRange(
                 startMillis = startZdt.toInstant().toEpochMilli(),
                 endMillis = endZdt.toInstant().toEpochMilli(),
-                timezoneId = startZdt.zone.id,
+                timezoneId = eventTimezoneId,
                 startIsoFormatted = startZdt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                 endIsoFormatted = endZdt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
             )
