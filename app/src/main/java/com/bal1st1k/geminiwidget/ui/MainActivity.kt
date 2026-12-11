@@ -31,10 +31,8 @@ import com.bal1st1k.geminiwidget.notes.NoteRepository
 import com.bal1st1k.geminiwidget.tools.CreateCalendarEventTool
 import com.bal1st1k.geminiwidget.tools.GetCalendarEventsTool
 import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
-import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Date
 import java.util.Locale
 import com.bal1st1k.geminiwidget.config.optTrimmedString
 
@@ -46,17 +44,15 @@ class MainActivity : Activity() {
 
     private enum class ActiveTab { CHAT, NOTES }
 
-    private sealed class ChatEntry {
-        data class User(val text: String) : ChatEntry()
-        data class Assistant(val text: String, val toolCalls: List<ToolCallLog>) : ChatEntry()
-        data class Error(val text: String) : ChatEntry()
-    }
-
     private lateinit var assistantRunner: AssistantRunner
     private lateinit var appConfig: AppConfig
     private lateinit var noteRepository: NoteRepository
-    private val pendingCalendarCreations = mutableListOf<org.json.JSONObject>()
+    private lateinit var chatSessionController: ChatSessionController
+    private lateinit var toolConfirmationController: ToolConfirmationController
+    private lateinit var mainChromeApplier: MainChromeApplier
+    private lateinit var mainChatRenderer: MainChatRenderer
     private var waitingCalendarCreation: org.json.JSONObject? = null
+    private var activeConfirmationDialog: AlertDialog? = null
 
     private lateinit var rootView: View
     private lateinit var headerLayout: LinearLayout
@@ -83,13 +79,9 @@ class MainActivity : Activity() {
     private lateinit var micButton: Button
     private lateinit var sendButton: Button
 
-    private val chatEntries = mutableListOf<ChatEntry>()
     private var activeTab: ActiveTab = ActiveTab.CHAT
     private var appliedTheme: ThemeConfig? = null
     private var appliedHasKey: Boolean? = null
-    private var isBusy = false
-    private var hasLastError = false
-    private var lastErrorMessage: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,6 +93,7 @@ class MainActivity : Activity() {
         assistantRunner = AssistantRunner.getInstance(this)
         appConfig = assistantRunner.appConfig
         noteRepository = assistantRunner.noteRepository
+        toolConfirmationController = ToolConfirmationController()
 
         headerLayout = findViewById(R.id.layout_header)
         dividerHeader = findViewById(R.id.divider_header)
@@ -125,6 +118,32 @@ class MainActivity : Activity() {
         settingsButton = findViewById(R.id.btn_settings)
         micButton = findViewById(R.id.btn_mic)
         sendButton = findViewById(R.id.btn_send)
+        chatSessionController = ChatSessionController(
+            assistantRunner = assistantRunner,
+            onStateChanged = ::renderChatSessionState,
+            onAssistantSuccess = ::onAssistantSuccess
+        )
+        mainChromeApplier = MainChromeApplier(
+            activity = this,
+            appConfig = appConfig,
+            assistantRunner = assistantRunner,
+            session = chatSessionController,
+            statusView = statusView,
+            chatTabButton = chatTabButton,
+            notesTabButton = notesTabButton,
+            isChatSelected = { activeTab == ActiveTab.CHAT }
+        )
+        mainChatRenderer = MainChatRenderer(
+            activity = this,
+            messagesLayout = messagesLayout,
+            scrollOutput = scrollOutput,
+            notesLayout = notesLayout,
+            noteRepository = noteRepository,
+            resolveTheme = { appConfig.resolveActiveTheme(this) },
+            buildEmptyStateView = ::buildEmptyStateView,
+            buildUserView = ::buildUserView,
+            buildAssistantView = ::buildAssistantView,
+        )
 
         chatTabButton.setOnClickListener { switchTab(ActiveTab.CHAT) }
         notesTabButton.setOnClickListener { switchTab(ActiveTab.NOTES) }
@@ -169,11 +188,11 @@ class MainActivity : Activity() {
         val currentHasKey = assistantRunner.hasApiKey()
         if (appliedTheme != currentTheme) {
             applyCurrentTheme(force = true)
-        } else if (appliedHasKey != currentHasKey && chatEntries.isEmpty()) {
+        } else if (appliedHasKey != currentHasKey && chatSessionController.entries.isEmpty()) {
             appliedHasKey = currentHasKey
             renderChatEntries()
         }
-        if (!isBusy) {
+        if (!chatSessionController.isBusy) {
             updateStatusText()
         }
         if (activeTab == ActiveTab.NOTES) {
@@ -741,8 +760,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateTabStyles(theme: ThemeConfig) {
-        ThemeApplier.styleTabButton(chatTabButton, activeTab == ActiveTab.CHAT, theme)
-        ThemeApplier.styleTabButton(notesTabButton, activeTab == ActiveTab.NOTES, theme)
+        mainChromeApplier.updateTabStyles(theme)
     }
 
     private fun switchTab(tab: ActiveTab) {
@@ -788,7 +806,7 @@ class MainActivity : Activity() {
         overrideCommand: String? = null,
         clearInput: Boolean = (overrideCommand == null)
     ) {
-        if (isBusy) return
+        if (chatSessionController.isBusy) return
         val command = (overrideCommand ?: commandInput.text.toString()).trim()
         if (command.isEmpty()) return
 
@@ -796,29 +814,17 @@ class MainActivity : Activity() {
             switchTab(ActiveTab.CHAT)
         }
 
-        if (!assistantRunner.hasApiKey()) {
-            hasLastError = true
-            lastErrorMessage = AssistantRunner.missingKeyMessage(appConfig.selectedProvider)
-            chatEntries.add(ChatEntry.User(command))
-            chatEntries.add(ChatEntry.Error(lastErrorMessage))
-            updateStatusText()
-            renderChatEntries()
-            return
+        val missingKeyMessage = if (assistantRunner.hasApiKey()) {
+            null
+        } else {
+            AssistantRunner.missingKeyMessage(appConfig.selectedProvider)
         }
-
-        if (clearInput) {
+        if (clearInput && missingKeyMessage == null) {
             commandInput.setText("")
         }
-        hasLastError = false
-        lastErrorMessage = ""
-        setBusy(true)
-        chatEntries.add(ChatEntry.User(command))
-        renderChatEntries()
-
-        assistantRunner.runCommandAsync(
+        chatSessionController.submit(
             command = command,
-            onSuccess = ::onAssistantSuccess,
-            onError = ::onAssistantError
+            missingKeyMessage = missingKeyMessage
         )
     }
 
@@ -834,177 +840,71 @@ class MainActivity : Activity() {
                 needsCalendarPermission = true
             }
         }
-        hasLastError = false
-        lastErrorMessage = ""
-        chatEntries.add(ChatEntry.Assistant(result.replyText, result.toolCalls))
-        renderChatEntries()
-
-        setBusy(false)
         if (needsCalendarPermission) {
             requestCalendarPermissionsIfNeeded()
         }
 
-        val pendingDeletions = collectPendingNoteDeletions(result.toolCalls).toMutableList()
-        fun showNextDeletion() {
-            val deletion = pendingDeletions.firstOrNull() ?: return
-            pendingDeletions.removeAt(0)
-            AlertDialog.Builder(this)
-                .setTitle("Удалить заметку?")
-                .setMessage(deletion.text)
-                .setNegativeButton("Отмена") { _, _ -> showNextDeletion() }
-                .setPositiveButton("Удалить") { _, _ ->
-                    if (noteRepository.delete(deletion.id)) {
-                        renderNotesTab()
-                        Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
-                    }
-                    showNextDeletion()
-                }
-                .setOnCancelListener { showNextDeletion() }
-                .show()
-        }
-        showNextDeletion()
-
-        val pendingCalendar = collectPendingCalendarCreations(result.toolCalls).toMutableList()
-        fun showNextCalendarCreation() {
-            val calendarPayload = pendingCalendar.firstOrNull() ?: return
-            pendingCalendar.removeAt(0)
-            val title = calendarPayload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
-            val startIso = calendarPayload.optTrimmedString("start_iso").orEmpty()
-            val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
-
-            AlertDialog.Builder(this)
-                .setTitle("Создать событие в календаре?")
-                .setMessage(message)
-                .setNegativeButton("Отмена") { _, _ -> showNextCalendarCreation() }
-                .setPositiveButton("Создать") { _, _ ->
-                    waitingCalendarCreation = calendarPayload
-                    createConfirmedCalendarEvent(calendarPayload)
-                    showNextCalendarCreation()
-                }
-                .setOnCancelListener { showNextCalendarCreation() }
-                .show()
-        }
-        showNextCalendarCreation()
+        toolConfirmationController.enqueue(result.toolCalls)
+        showNextConfirmation()
     }
 
-    private fun onAssistantError(message: String) {
+    private fun showNextConfirmation() {
         if (isFinishing || isDestroyed) return
-        hasLastError = true
-        lastErrorMessage = message
-        chatEntries.add(ChatEntry.Error(message))
-        renderChatEntries()
-        setBusy(false)
+        activeConfirmationDialog?.dismiss()
+        activeConfirmationDialog = null
+        when (val confirmation = toolConfirmationController.next() ?: return) {
+            is ToolConfirmation.DeleteNote -> {
+                activeConfirmationDialog = AlertDialog.Builder(this)
+                    .setTitle("Удалить заметку?")
+                    .setMessage(confirmation.text)
+                    .setNegativeButton("Отмена") { _, _ -> showNextConfirmation() }
+                    .setPositiveButton("Удалить") { _, _ ->
+                        if (noteRepository.delete(confirmation.id)) {
+                            renderNotesTab()
+                            Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
+                        }
+                        showNextConfirmation()
+                    }
+                    .setOnCancelListener { showNextConfirmation() }
+                    .show()
+            }
+
+            is ToolConfirmation.CreateCalendarEvent -> {
+                val payload = confirmation.payload
+                val title = payload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
+                val startIso = payload.optTrimmedString("start_iso").orEmpty()
+                val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
+                activeConfirmationDialog = AlertDialog.Builder(this)
+                    .setTitle("Создать событие в календаре?")
+                    .setMessage(message)
+                    .setNegativeButton("Отмена") { _, _ -> showNextConfirmation() }
+                    .setPositiveButton("Создать") { _, _ ->
+                        waitingCalendarCreation = payload
+                        createConfirmedCalendarEvent(payload)
+                        showNextConfirmation()
+                    }
+                    .setOnCancelListener { showNextConfirmation() }
+                    .show()
+            }
+        }
     }
 
-    private fun setBusy(busy: Boolean) {
-        isBusy = busy
-        sendButton.isEnabled = !busy
-        commandInput.isEnabled = !busy
+    private fun renderChatSessionState() {
+        if (isFinishing || isDestroyed) return
+        sendButton.isEnabled = !chatSessionController.isBusy
+        commandInput.isEnabled = !chatSessionController.isBusy
         updateStatusText()
+        renderChatEntries()
     }
 
     private fun updateStatusText() {
-        val theme = appConfig.resolveActiveTheme(this)
-        val hasKey = assistantRunner.hasApiKey()
-
-        when (theme.style) {
-            AssistantStyle.AI_WEB, AssistantStyle.MINIMAL, AssistantStyle.SAKURA -> {
-                if (isBusy) {
-                    statusView.visibility = View.VISIBLE
-                    statusView.text = getString(R.string.status_thinking)
-                    statusView.setTextColor(theme.secondaryTextColor)
-                } else if (hasLastError) {
-                    statusView.visibility = View.VISIBLE
-                    statusView.text = lastErrorMessage.ifBlank { "Error" }
-                    statusView.setTextColor(theme.errorColor)
-                } else {
-                    statusView.visibility = View.GONE
-                }
-            }
-
-            AssistantStyle.CONSOLE -> {
-                statusView.visibility = View.VISIBLE
-                val tag = when {
-                    isBusy -> "THINKING..."
-                    hasLastError -> "ERROR"
-                    hasKey -> "READY"
-                    else -> "NO_API_KEY"
-                }
-                statusView.text = "[$tag] · ${appConfig.model} · ${appConfig.defaultCity}"
-                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.secondaryTextColor)
-            }
-
-            AssistantStyle.PAPER -> {
-                statusView.visibility = View.VISIBLE
-                val state = when {
-                    isBusy -> getString(R.string.status_thinking)
-                    hasLastError -> "Error: $lastErrorMessage"
-                    hasKey -> getString(R.string.status_ready)
-                    else -> getString(R.string.status_no_key)
-                }
-                statusView.text = "Status: $state"
-                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.secondaryTextColor)
-            }
-
-            AssistantStyle.AMBER_PHOSPHOR -> {
-                statusView.visibility = View.VISIBLE
-                val tag = when {
-                    isBusy -> "BUSY"
-                    hasLastError -> "ERR"
-                    hasKey -> "OK"
-                    else -> "NO_KEY"
-                }
-                statusView.text = "[$tag] · ${appConfig.model} · ${appConfig.defaultCity}"
-                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.accentColor)
-            }
-
-            AssistantStyle.BLUEPRINT -> {
-                statusView.visibility = View.VISIBLE
-                val tag = when {
-                    isBusy -> "SYS // BUSY"
-                    hasLastError -> "SYS // ERR"
-                    hasKey -> "SYS // READY"
-                    else -> "SYS // NO_KEY"
-                }
-                statusView.text = "$tag · ${appConfig.model}"
-                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.accentColor)
-            }
-
-            AssistantStyle.NOIR -> {
-                statusView.visibility = View.VISIBLE
-                val state = when {
-                    isBusy -> "PROCESSING"
-                    hasLastError -> "ERROR: $lastErrorMessage"
-                    hasKey -> "READY"
-                    else -> "NO API KEY"
-                }
-                statusView.text = "● $state · ${appConfig.model}"
-                statusView.setTextColor(if (hasLastError) theme.errorColor else theme.secondaryTextColor)
-            }
-        }
+        mainChromeApplier.updateStatusText()
     }
 
     private fun renderChatEntries() {
-        val theme = appConfig.resolveActiveTheme(this)
-        messagesLayout.removeAllViews()
-
-        if (chatEntries.isEmpty()) {
-            messagesLayout.addView(buildEmptyStateView(theme))
-            return
-        }
-
-        for (entry in chatEntries) {
-            val view = when (entry) {
-                is ChatEntry.User -> buildUserView(entry.text, theme)
-                is ChatEntry.Assistant -> buildAssistantView(entry, theme)
-                is ChatEntry.Error -> buildErrorView(entry.text, theme)
-            }
-            messagesLayout.addView(view)
-        }
-
-        scrollOutput.post { scrollOutput.fullScroll(View.FOCUS_DOWN) }
+        mainChatRenderer.renderChatEntries(chatSessionController.entries)
     }
 
     private fun buildEmptyStateView(theme: ThemeConfig): View {
@@ -1600,7 +1500,7 @@ class MainActivity : Activity() {
                             setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 3f))
                         })
                     }
-                    addView(buildReplyBodyView(entry.text, theme))
+                    addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
                 }
             }
 
@@ -1617,9 +1517,9 @@ class MainActivity : Activity() {
                         ThemeApplier.styleText(this, theme, secondary = true, bold = true)
                     })
                     for (call in visibleCalls) {
-                        addView(buildToolPill(call, theme))
+                        addView(mainChatRenderer.buildToolPill(call, theme))
                     }
-                    addView(buildReplyBodyView(entry.text, theme))
+                    addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
                 }
             }
 
@@ -1643,9 +1543,9 @@ class MainActivity : Activity() {
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     }
                     for (call in visibleCalls) {
-                        contentCol.addView(buildToolPill(call, theme))
+                        contentCol.addView(mainChatRenderer.buildToolPill(call, theme))
                     }
-                    contentCol.addView(buildReplyBodyView(entry.text, theme))
+                    contentCol.addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
 
                     addView(leftBar)
                     addView(contentCol)
@@ -1683,7 +1583,7 @@ class MainActivity : Activity() {
                             setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
                         })
                     }
-                    addView(buildReplyBodyView(entry.text, theme))
+                    addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
                 }
             }
 
@@ -1712,7 +1612,7 @@ class MainActivity : Activity() {
                             setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
                         })
                     }
-                    addView(buildReplyBodyView(entry.text, theme))
+                    addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
                 }
             }
 
@@ -1739,9 +1639,9 @@ class MainActivity : Activity() {
                         setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
                     })
                     for (call in visibleCalls) {
-                        addView(buildToolPill(call, theme))
+                        addView(mainChatRenderer.buildToolPill(call, theme))
                     }
-                    addView(buildReplyBodyView(entry.text, theme))
+                    addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
                 }
             }
 
@@ -1767,9 +1667,9 @@ class MainActivity : Activity() {
                         setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
                     })
                     for (call in visibleCalls) {
-                        addView(buildToolPill(call, theme))
+                        addView(mainChatRenderer.buildToolPill(call, theme))
                     }
-                    addView(buildReplyBodyView(entry.text, theme))
+                    addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
                 }
             }
 
@@ -1796,201 +1696,22 @@ class MainActivity : Activity() {
                         ThemeApplier.styleText(this, theme, secondary = true, bold = true)
                     })
                     for (call in visibleCalls) {
-                        addView(buildToolPill(call, theme))
+                        addView(mainChatRenderer.buildToolPill(call, theme))
                     }
-                    addView(buildReplyBodyView(entry.text, theme))
+                    addView(mainChatRenderer.buildReplyBodyView(entry.text, theme))
                 }
             }
         }
-    }
-
-    private fun buildReplyBodyView(text: String, theme: ThemeConfig): TextView = TextView(this).apply {
-        this.text = text
-        setTextSize(
-            TypedValue.COMPLEX_UNIT_SP,
-            when (theme.style) {
-                AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> 13.5f
-                AssistantStyle.BLUEPRINT -> 14f
-                else -> 15f
-            }
-        )
-        setLineSpacing(ThemeApplier.dpToPx(context, 4f).toFloat(), 1.08f)
-        setTextIsSelectable(true)
-        ThemeApplier.styleText(this, theme)
-    }
-
-    private fun buildToolPill(call: ToolCallLog, theme: ThemeConfig): TextView {
-        val tag = if (call.ok) "ok" else "err"
-        val pillCorner = when (theme.style) {
-            AssistantStyle.NOIR, AssistantStyle.AMBER_PHOSPHOR -> 0f
-            AssistantStyle.BLUEPRINT -> 2f
-            AssistantStyle.SAKURA -> 16f
-            else -> 12f
-        }
-        return TextView(this).apply {
-            text = "${call.name} · $tag · ${call.summary}"
-
-
-
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            val padH = ThemeApplier.dpToPx(context, 9f)
-            val padV = ThemeApplier.dpToPx(context, 4f)
-            setPadding(padH, padV, padH, padV)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = ThemeApplier.dpToPx(context, 6f)
-            }
-            val pillFill = if (call.ok) {
-                ThemeConfig.blendColors(theme.surfaceColor, theme.accentColor, 0.14f)
-            } else {
-                ThemeConfig.blendColors(theme.surfaceColor, theme.errorColor, 0.16f)
-            }
-            background = ThemeApplier.roundedDrawable(
-                context = context,
-                fillColor = pillFill,
-                strokeColor = if (theme.style == AssistantStyle.NOIR || theme.style == AssistantStyle.BLUEPRINT) theme.borderColor else 0,
-                cornerRadiusDp = pillCorner,
-                strokeWidthDp = if (theme.style == AssistantStyle.NOIR || theme.style == AssistantStyle.BLUEPRINT) 1f else 0f
-            )
-            setTextColor(if (call.ok) theme.accentColor else theme.errorColor)
-            typeface = ThemeApplier.typefaceFor(theme.style)
-        }
-    }
-
-    private fun buildErrorView(text: String, theme: ThemeConfig): View {
-        val prefix = when (theme.style) {
-            AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> "[ERR] "
-            AssistantStyle.BLUEPRINT -> "SYS // ERR: "
-            else -> "Error: "
-        }
-        if (theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.MINIMAL) {
-            return TextView(this).apply {
-                this.text = "$prefix$text"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                setTextColor(theme.errorColor)
-                typeface = ThemeApplier.typefaceFor(theme.style)
-                setTextIsSelectable(true)
-                layoutParams = marginParams(bottomDp = itemSpacingDp(theme))
-            }
-        }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = marginParams(bottomDp = itemSpacingDp(theme))
-            val pad = ThemeApplier.dpToPx(context, 12f)
-            setPadding(pad, pad, pad, pad)
-        }
-        ThemeApplier.styleSurface(
-            view = card,
-            theme = theme,
-            fillColor = ThemeConfig.blendColors(theme.surfaceColor, theme.errorColor, 0.14f),
-            strokeColor = theme.errorColor,
-            strokeWidthDp = if (theme.style == AssistantStyle.SAKURA) 0f else theme.style.borderWidthDp.coerceAtLeast(1f)
-        )
-        card.addView(TextView(this).apply {
-            this.text = "$prefix$text"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(theme.errorColor)
-            typeface = ThemeApplier.typefaceFor(theme.style)
-            setTextIsSelectable(true)
-        })
-        return card
     }
 
     private fun renderNotesTab() {
-        val theme = appConfig.resolveActiveTheme(this)
-        notesLayout.removeAllViews()
-        val notes = noteRepository.list()
-
-        if (notes.isEmpty()) {
-            val emptyText = TextView(this).apply {
-                text = "No notes yet. Ask AI Assist to save a note without a date or time."
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setPadding(0, ThemeApplier.dpToPx(context, 24f), 0, 0)
-                ThemeApplier.styleText(this, theme, secondary = true)
-            }
-            notesLayout.addView(emptyText)
-            return
-        }
-
-        val formatter = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-        for (note in notes) {
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = marginParams(bottomDp = 10f)
-                val pad = ThemeApplier.dpToPx(
-                    context,
-                    if (theme.style == AssistantStyle.CONSOLE || theme.style == AssistantStyle.AMBER_PHOSPHOR) 10f else 14f
-                )
-                setPadding(pad, pad, pad, pad)
-            }
-            when (theme.style) {
-                AssistantStyle.CONSOLE -> {
-                    ThemeApplier.styleSurface(
-                        view = card,
-                        theme = theme,
-                        fillColor = theme.surfaceColor,
-                        cornerRadiusDp = 2f,
-                        strokeWidthDp = 1f
-                    )
-                }
-                AssistantStyle.MINIMAL -> {
-                    ThemeApplier.styleSurface(
-                        view = card,
-                        theme = theme,
-                        fillColor = ThemeConfig.blendColors(theme.backgroundColor, theme.textColor, 0.04f),
-                        cornerRadiusDp = 12f,
-                        strokeWidthDp = 0f
-                    )
-                }
-                AssistantStyle.AI_WEB,
-                AssistantStyle.PAPER,
-                AssistantStyle.AMBER_PHOSPHOR,
-                AssistantStyle.BLUEPRINT,
-                AssistantStyle.SAKURA,
-                AssistantStyle.NOIR -> {
-                    ThemeApplier.styleSurface(view = card, theme = theme)
-                }
-            }
-
-            val dateView = TextView(this).apply {
-                text = formatter.format(Date(note.createdAtMillis))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 4f))
-                ThemeApplier.styleText(this, theme, secondary = true)
-            }
-            val bodyView = TextView(this).apply {
-                text = note.text
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                setLineSpacing(ThemeApplier.dpToPx(context, 3f).toFloat(), 1f)
-                setTextIsSelectable(true)
-                ThemeApplier.styleText(this, theme)
-            }
-
-            card.addView(dateView)
-            card.addView(bodyView)
-            notesLayout.addView(card)
-        }
+        mainChatRenderer.renderNotesTab()
     }
 
-    private fun itemSpacingDp(theme: ThemeConfig): Float = when (theme.style) {
-        AssistantStyle.MINIMAL -> 18f
-        AssistantStyle.CONSOLE, AssistantStyle.AMBER_PHOSPHOR -> 10f
-        AssistantStyle.AI_WEB,
-        AssistantStyle.PAPER,
-        AssistantStyle.BLUEPRINT,
-        AssistantStyle.SAKURA,
-        AssistantStyle.NOIR -> 14f
-    }
+    private fun itemSpacingDp(theme: ThemeConfig): Float = mainChatRenderer.itemSpacingDp(theme)
 
     private fun marginParams(bottomDp: Float): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            bottomMargin = ThemeApplier.dpToPx(this@MainActivity, bottomDp)
-        }
+        mainChatRenderer.marginParams(bottomDp)
 
     private fun requestStartupPermissionsIfNeeded() {
         val needed = CALENDAR_PERMISSIONS.toMutableList()
@@ -2034,22 +1755,30 @@ class MainActivity : Activity() {
     }
 
     private fun createConfirmedCalendarEvent(calendarPayload: org.json.JSONObject) {
-        val arguments = org.json.JSONObject(calendarPayload.toString())
-        arguments.put("confirmed", true)
-        val execution = assistantRunner.toolRegistry.execute(
-            CreateCalendarEventTool.NAME,
-            arguments
-        )
-        if (execution.ok) {
-            waitingCalendarCreation = null
-            Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
-        } else if (execution.payload.optBoolean("permission_required", false)) {
-            requestCalendarPermissionsIfNeeded()
-        } else {
-            waitingCalendarCreation = null
-            val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
-            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+        toolConfirmationController.executeCalendarEvent(assistantRunner.toolRegistry, calendarPayload) { execution ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (execution.ok) {
+                    waitingCalendarCreation = null
+                    Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+                } else if (execution.payload.optBoolean("permission_required", false)) {
+                    requestCalendarPermissionsIfNeeded()
+                } else {
+                    waitingCalendarCreation = null
+                    val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                }
+            }
         }
+    }
+
+    override fun onDestroy() {
+        activeConfirmationDialog?.dismiss()
+        activeConfirmationDialog = null
+        if (::toolConfirmationController.isInitialized) {
+            toolConfirmationController.close()
+        }
+        super.onDestroy()
     }
 
     companion object {
