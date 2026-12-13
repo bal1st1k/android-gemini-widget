@@ -1,5 +1,6 @@
 package com.bal1st1k.geminiwidget.gemini
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.bal1st1k.geminiwidget.calendar.AndroidCalendarClient

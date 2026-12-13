@@ -201,7 +201,7 @@ class SettingsActivity : Activity() {
             nightStartHourBtn = nightStartHourBtn,
             nightEndHourBtn = nightEndHourBtn,
             pickDayThemeBtn = pickDayThemeBtn,
-            pickNightThemeBtn = pickNightThemeBtn,
+            pickNightThemeBtn = findViewById(R.id.btn_pick_night_theme),
             themeGridLayout = themeGridLayout,
             swatches = mapOf(
                 "background" to (swatchBg to hexBg),
@@ -231,8 +231,7 @@ class SettingsActivity : Activity() {
             notificationsStatusView = notificationsStatusView,
             allowAlarmsButton = allowAlarmsButton,
             scheduleRemindersCheck = scheduleRemindersCheck,
-            scheduleMinutesInput = scheduleMinutesInput,
-            selectToolsTab = { switchTab(SettingsTab.TOOLS) }
+            scheduleMinutesInput = scheduleMinutesInput
         )
 
         aiKeysSection.load()
