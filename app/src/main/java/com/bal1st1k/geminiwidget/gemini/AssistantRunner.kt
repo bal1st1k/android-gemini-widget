@@ -1,8 +1,5 @@
 package com.bal1st1k.geminiwidget.gemini
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import com.bal1st1k.geminiwidget.calendar.AndroidCalendarClient
@@ -25,7 +22,6 @@ import com.bal1st1k.geminiwidget.tools.ScheduleNotificationTool
 import com.bal1st1k.geminiwidget.tools.ToggleScheduleRemindersTool
 import com.bal1st1k.geminiwidget.tools.UpdateNoteTool
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
-import com.bal1st1k.geminiwidget.tools.WakeLaptopTool
 import com.bal1st1k.geminiwidget.weather.OpenMeteoClient
 import com.bal1st1k.geminiwidget.widget.AssistantWidgetProvider
 import java.io.File
@@ -191,12 +187,6 @@ class AssistantRunner internal constructor(
 
             val toolRegistry = ToolRegistry(
                 listOf(
-                    WakeLaptopTool(
-                        macProvider = { appConfig.laptopMac },
-                        broadcastIpProvider = { appConfig.wolBroadcastIp },
-                        portProvider = { appConfig.wolPort },
-                        isWifiConnected = { isWifiConnected(appContext) }
-                    ),
                     SaveNoteTool(noteRepository),
                     GetNotesTool(noteRepository),
                     UpdateNoteTool(noteRepository),
@@ -231,14 +221,6 @@ class AssistantRunner internal constructor(
                 widgetRefresher = { AssistantWidgetProvider.updateAllWidgets(appContext) },
                 appConfigRef = appConfig
             )
-        }
-
-        private fun isWifiConnected(context: Context): Boolean {
-            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                ?: return false
-            val activeNetwork = cm.activeNetwork ?: return false
-            val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
-            return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
         }
     }
 }

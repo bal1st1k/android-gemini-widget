@@ -3,7 +3,6 @@ package com.bal1st1k.geminiwidget.gemini
 import com.bal1st1k.geminiwidget.notes.LocalNoteRepository
 import com.bal1st1k.geminiwidget.tools.SaveNoteTool
 import com.bal1st1k.geminiwidget.tools.ToolRegistry
-import com.bal1st1k.geminiwidget.tools.WakeLaptopTool
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -46,13 +45,6 @@ class GeminiInteractionsClientTest {
         noteRepo: LocalNoteRepository = LocalNoteRepository(File(tempFolder.root, "notes.json"))
     ): ToolRegistry = ToolRegistry(
         listOf(
-            WakeLaptopTool(
-                macProvider = { "d4:25:8b:dc:4c:cc" },
-                broadcastIpProvider = { "255.255.255.255" },
-                portProvider = { 9 },
-                isWifiConnected = { wifiConnected },
-                packetSender = { mac, ip, port -> sentPackets.add(Triple(mac, ip, port)) }
-            ),
             SaveNoteTool(noteRepo)
         )
     )

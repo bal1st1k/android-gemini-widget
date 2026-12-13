@@ -77,9 +77,6 @@ class SettingsActivity : Activity() {
     private lateinit var previewRenderer: SettingsPreviewRenderer
 
     // Tools tab
-    private lateinit var macInput: EditText
-    private lateinit var broadcastInput: EditText
-    private lateinit var portInput: EditText
     private lateinit var defaultCityInput: EditText
     private lateinit var includeHolidaysCheck: CheckBox
 
@@ -158,9 +155,6 @@ class SettingsActivity : Activity() {
         previewBg = findViewById(R.id.layout_preview_bg)
         previewRenderer = SettingsPreviewRenderer(previewBg)
 
-        macInput = findViewById(R.id.edit_mac)
-        broadcastInput = findViewById(R.id.edit_broadcast)
-        portInput = findViewById(R.id.edit_port)
         defaultCityInput = findViewById(R.id.edit_default_city)
         includeHolidaysCheck = findViewById(R.id.check_include_holidays)
 
@@ -232,9 +226,6 @@ class SettingsActivity : Activity() {
         toolsScheduleSection = SettingsToolsScheduleSection(
             appConfig = appConfig,
             scheduleRepository = scheduleRepository,
-            macInput = macInput,
-            broadcastInput = broadcastInput,
-            portInput = portInput,
             defaultCityInput = defaultCityInput,
             includeHolidaysCheck = includeHolidaysCheck,
             notificationsStatusView = notificationsStatusView,

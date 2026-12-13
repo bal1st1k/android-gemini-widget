@@ -250,7 +250,7 @@ internal class MainChatRenderer(
                         setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
                     })
                     addView(TextView(context).apply {
-                        text = "[tools] wake_laptop, save_note, get_notes, delete_note, get_weather, create_calendar_event, get_calendar_events, save_class_schedule, get_class_schedule, toggle_schedule_reminders, schedule_notification"
+                        text = "[tools] save_note, get_notes, delete_note, get_weather, create_calendar_event, get_calendar_events, save_class_schedule, get_class_schedule, toggle_schedule_reminders, schedule_notification"
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                         setTextColor(theme.secondaryTextColor)
                         typeface = tf
@@ -285,8 +285,7 @@ internal class MainChatRenderer(
                     val chips = listOf(
                         "Weather today" to true,
                         "Plans for tomorrow" to true,
-                        "Save a note" to false,
-                        "Wake laptop" to true
+                        "Save a note" to false
                     )
                     for (rowPair in chips.chunked(2)) {
                         val row = LinearLayout(context).apply {
@@ -413,7 +412,7 @@ internal class MainChatRenderer(
                         setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
                     })
                     addView(TextView(context).apply {
-                        text = "> READY FOR COMMANDS: WEATHER / CALENDAR / NOTES / SCHEDULE / WOL"
+                        text = "> READY FOR COMMANDS: WEATHER / CALENDAR / NOTES / SCHEDULE"
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                         setTextColor(theme.secondaryTextColor)
                         typeface = tf
@@ -457,7 +456,7 @@ internal class MainChatRenderer(
                         setPadding(0, 0, 0, ThemeApplier.dpToPx(context, 6f))
                     })
                     addView(TextView(context).apply {
-                        text = "SPEC // INPUT -> TOOLS: WEATHER, CALENDAR, SCHEDULE, NOTES, WAKE_LAPTOP"
+                        text = "SPEC // INPUT -> TOOLS: WEATHER, CALENDAR, SCHEDULE, NOTES"
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                         setTextColor(theme.secondaryTextColor)
                         typeface = tf
@@ -483,8 +482,7 @@ internal class MainChatRenderer(
                     val chips = listOf(
                         "Weather today" to true,
                         "Plans for tomorrow" to true,
-                        "Save a note" to false,
-                        "Wake laptop" to true
+                        "Save a note" to false
                     )
                     for (rowPair in chips.chunked(2)) {
                         val row = LinearLayout(context).apply {

@@ -107,7 +107,7 @@ enum class ResponseLanguage(
 }
 
 /**
- * Stores non-secret runtime settings for AI Assist (provider, models, WoL, weather city, theme).
+ * Stores non-secret runtime settings for AI Assist (provider, models, weather city, theme).
  */
 class AppConfig(context: Context) {
 
@@ -151,27 +151,6 @@ class AppConfig(context: Context) {
 
     fun resolvedEndpointUrl(provider: AiProvider = selectedProvider): String =
         if (provider == AiProvider.CUSTOM) customEndpointUrl else provider.defaultEndpointUrl
-
-    var laptopMac: String
-        get() = prefs.getString(KEY_LAPTOP_MAC, DEFAULT_LAPTOP_MAC)
-            ?.takeIf { it.isNotBlank() } ?: DEFAULT_LAPTOP_MAC
-        set(value) {
-            prefs.edit().putString(KEY_LAPTOP_MAC, value.trim().ifEmpty { DEFAULT_LAPTOP_MAC }).apply()
-        }
-
-    var wolBroadcastIp: String
-        get() = prefs.getString(KEY_WOL_BROADCAST_IP, DEFAULT_BROADCAST_IP)
-            ?.takeIf { it.isNotBlank() } ?: DEFAULT_BROADCAST_IP
-        set(value) {
-            prefs.edit().putString(KEY_WOL_BROADCAST_IP, value.trim().ifEmpty { DEFAULT_BROADCAST_IP }).apply()
-        }
-
-    var wolPort: Int
-        get() = prefs.getInt(KEY_WOL_PORT, DEFAULT_WOL_PORT).takeIf { it in 1..65535 } ?: DEFAULT_WOL_PORT
-        set(value) {
-            val safePort = if (value in 1..65535) value else DEFAULT_WOL_PORT
-            prefs.edit().putInt(KEY_WOL_PORT, safePort).apply()
-        }
 
     var defaultCity: String
         get() = prefs.getString(KEY_DEFAULT_CITY, DEFAULT_CITY)
@@ -304,9 +283,6 @@ class AppConfig(context: Context) {
         private const val KEY_LEGACY_GEMINI_MODEL = "gemini_model"
         private const val KEY_MODEL_PREFIX = "ai_model_"
         private const val KEY_CUSTOM_ENDPOINT = "custom_endpoint_url"
-        private const val KEY_LAPTOP_MAC = "laptop_mac"
-        private const val KEY_WOL_BROADCAST_IP = "wol_broadcast_ip"
-        private const val KEY_WOL_PORT = "wol_port"
         private const val KEY_DEFAULT_CITY = "default_city"
         private const val KEY_RESPONSE_LANGUAGE = "response_language"
         private const val KEY_INCLUDE_HOLIDAY_CALENDARS = "include_holiday_calendars"
@@ -319,9 +295,6 @@ class AppConfig(context: Context) {
         private const val KEY_THEME_PREFIX = "theme_override_"
         private const val KEY_LAST_ASSISTANT_PREVIEW = "last_assistant_preview"
 
-        const val DEFAULT_LAPTOP_MAC = "d4:25:8b:dc:4c:cc"
-        const val DEFAULT_BROADCAST_IP = "255.255.255.255"
-        const val DEFAULT_WOL_PORT = 9
         const val DEFAULT_CITY = "Kyiv"
         const val DEFAULT_NIGHT_START_HOUR = 20
         const val DEFAULT_NIGHT_END_HOUR = 7

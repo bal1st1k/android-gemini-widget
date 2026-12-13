@@ -32,7 +32,6 @@ class AssistantPromptTest {
         assertTrue(prompt.contains("toggle_schedule_reminders"))
         assertTrue(prompt.contains("schedule_notification"))
         assertTrue(prompt.contains("get_weather"))
-        assertTrue(prompt.contains("wake_laptop"))
     }
 
     @Test

@@ -23,15 +23,18 @@ class LocalNoteRepositoryTest {
         }
 
         repo.save("  Buy coffee beans  ")
-        repo.save("Test Wake-on-LAN — check suspension mode")
+        repo.save("Test note without special characters")
+        repo.save("Just a neutral test note")
 
         val reloaded = LocalNoteRepository(file)
         val notes = reloaded.list()
-        assertEquals(2, notes.size)
-        assertEquals("Test Wake-on-LAN — check suspension mode", notes[0].text)
-        assertEquals("Buy coffee beans", notes[1].text)
-        assertEquals(1_200L, notes[0].createdAtMillis)
-        assertEquals(1_100L, notes[1].createdAtMillis)
+        assertEquals(3, notes.size)
+        assertEquals("Just a neutral test note", notes[0].text)
+        assertEquals("Test note without special characters", notes[1].text)
+        assertEquals("Buy coffee beans", notes[2].text)
+        assertEquals(1_300L, notes[0].createdAtMillis)
+        assertEquals(1_200L, notes[1].createdAtMillis)
+        assertEquals(1_100L, notes[2].createdAtMillis)
     }
 
     @Test(expected = IllegalArgumentException::class)

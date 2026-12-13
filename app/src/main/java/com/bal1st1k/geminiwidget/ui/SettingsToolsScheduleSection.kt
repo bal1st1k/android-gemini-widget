@@ -9,28 +9,22 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
-import android.widget.Toast
 import com.bal1st1k.geminiwidget.config.AppConfig
-import com.bal1st1k.geminiwidget.network.WakeOnLan
 import com.bal1st1k.geminiwidget.notifications.ReminderScheduler
 import com.bal1st1k.geminiwidget.schedule.ScheduleRepository
 
 class SettingsToolsScheduleSection(
     private val appConfig: AppConfig,
     private val scheduleRepository: ScheduleRepository,
-    private val macInput: EditText,
-    private val broadcastInput: EditText,
-    private val portInput: EditText,
     private val defaultCityInput: EditText,
     private val includeHolidaysCheck: CheckBox,
     private val notificationsStatusView: TextView,
     private val allowAlarmsButton: Button,
     private val scheduleRemindersCheck: CheckBox,
-    private val scheduleMinutesInput: EditText,
-    private val selectToolsTab: () -> Unit
+    private val scheduleMinutesInput: EditText
 ) {
     private val context: Context
-        get() = macInput.context
+        get() = defaultCityInput.context
 
     init {
         includeHolidaysCheck.setOnCheckedChangeListener { _, checked ->
@@ -40,9 +34,6 @@ class SettingsToolsScheduleSection(
     }
 
     fun load() {
-        macInput.setText(appConfig.laptopMac)
-        broadcastInput.setText(appConfig.wolBroadcastIp)
-        portInput.setText(appConfig.wolPort.toString())
         defaultCityInput.setText(appConfig.defaultCity)
         includeHolidaysCheck.isChecked = appConfig.includeHolidayCalendars
         val scheduleConfig = scheduleRepository.loadConfig()
@@ -60,23 +51,6 @@ class SettingsToolsScheduleSection(
     }
 
     fun save(): Boolean {
-        val mac = macInput.text.toString().trim()
-        try {
-            WakeOnLan.parseMac(mac)
-        } catch (_: IllegalArgumentException) {
-            selectToolsTab()
-            Toast.makeText(context, "Invalid MAC address", Toast.LENGTH_SHORT).show()
-            return false
-        }
-        val port = portInput.text.toString().trim().toIntOrNull()
-        if (port == null || port !in 1..65535) {
-            selectToolsTab()
-            Toast.makeText(context, "Port must be between 1 and 65535", Toast.LENGTH_SHORT).show()
-            return false
-        }
-        appConfig.laptopMac = mac
-        appConfig.wolBroadcastIp = broadcastInput.text.toString()
-        appConfig.wolPort = port
         appConfig.defaultCity = defaultCityInput.text.toString()
         appConfig.includeHolidayCalendars = includeHolidaysCheck.isChecked
         val scheduleConfig = scheduleRepository.loadConfig()
@@ -113,7 +87,6 @@ class SettingsToolsScheduleSection(
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(context, "Unable to open system settings", Toast.LENGTH_SHORT).show()
         }
     }
 }
