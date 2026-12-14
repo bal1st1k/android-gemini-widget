@@ -30,8 +30,16 @@ class SecureKeyStore(context: Context) {
             clearApiKey(provider)
             return
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        val cipher = try {
+            Cipher.getInstance(TRANSFORMATION).apply {
+                init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+            }
+        } catch (_: GeneralSecurityException) {
+            // KeyStore entry may be invalidated/corrupted (e.g. after device security state change).
+            Cipher.getInstance(TRANSFORMATION).apply {
+                init(Cipher.ENCRYPT_MODE, regenerateSecretKey())
+            }
+        }
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
 
@@ -78,7 +86,7 @@ class SecureKeyStore(context: Context) {
     private fun prefKeyFor(provider: AiProvider): String =
         if (provider == AiProvider.GEMINI) KEY_API_KEY_BLOB else "$KEY_PROVIDER_PREFIX${provider.name}"
 
-    private fun getExistingSecretKey(): SecretKey? {
+    private fun getExistingSecretKey(): SecretKey? = synchronized(keyLock) {
         return try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             keyStore.getKey(KEY_ALIAS, null) as? SecretKey
@@ -89,6 +97,14 @@ class SecureKeyStore(context: Context) {
 
     private fun getOrCreateSecretKey(): SecretKey = synchronized(keyLock) {
         getExistingSecretKey()?.let { return@synchronized it }
+        generateFreshSecretKeyLocked()
+    }
+
+    private fun regenerateSecretKey(): SecretKey = synchronized(keyLock) {
+        generateFreshSecretKeyLocked()
+    }
+
+    private fun generateFreshSecretKeyLocked(): SecretKey {
         try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             if (keyStore.containsAlias(KEY_ALIAS)) {
@@ -110,7 +126,7 @@ class SecureKeyStore(context: Context) {
             .setKeySize(256)
             .build()
         keyGenerator.init(spec)
-        keyGenerator.generateKey()
+        return keyGenerator.generateKey()
     }
 
     companion object {

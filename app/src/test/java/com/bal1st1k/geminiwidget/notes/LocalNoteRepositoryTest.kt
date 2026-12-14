@@ -73,4 +73,23 @@ class LocalNoteRepositoryTest {
         val repo = LocalNoteRepository(file)
         assertTrue(repo.list().isEmpty())
     }
+
+    @Test
+    fun list_skipsSingleMalformedEntryWithoutDroppingValidNotes() {
+        val file = File(tempFolder.root, "notes.json")
+        file.writeText(
+            """
+            [
+              {"id":"1","text":"Valid note","createdAtMillis":1000},
+              {"id":"2","text":"Bad timestamp","createdAtMillis":null}
+            ]
+            """.trimIndent(),
+            Charsets.UTF_8
+        )
+
+        val notes = LocalNoteRepository(file).list()
+        assertEquals(1, notes.size)
+        assertEquals("1", notes[0].id)
+        assertEquals("Valid note", notes[0].text)
+    }
 }

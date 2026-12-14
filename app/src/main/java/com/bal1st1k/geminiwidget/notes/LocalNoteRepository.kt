@@ -81,12 +81,13 @@ class LocalNoteRepository(
                 val item = array.optJSONObject(i) ?: continue
                 val id = item.optString("id", "").trim()
                 val text = item.optString("text", "")
-                if (id.isEmpty() || !item.has("createdAtMillis")) continue
+                val createdAtMillis = item.optLong("createdAtMillis", -1L)
+                if (id.isEmpty() || createdAtMillis < 0L) continue
                 result.add(
                     SavedNote(
                         id = id,
                         text = text,
-                        createdAtMillis = item.getLong("createdAtMillis")
+                        createdAtMillis = createdAtMillis
                     )
                 )
             }

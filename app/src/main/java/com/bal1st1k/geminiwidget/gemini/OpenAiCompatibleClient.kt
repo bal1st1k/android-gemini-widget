@@ -218,8 +218,8 @@ class OpenAiCompatibleClient(
         return try {
             val json = JSONObject(body)
             val errObj = json.optJSONObject("error")
-            val msg = errObj?.optString("message", "").orEmpty().ifBlank {
-                json.optString("message", "")
+            val msg = errObj?.optNonNullString("message").orEmpty().ifBlank {
+                json.optNonNullString("message").orEmpty()
             }
             if (msg.isNotBlank()) "HTTP $statusCode: $msg" else "HTTP $statusCode: ${body.take(240)}"
         } catch (_: JSONException) {

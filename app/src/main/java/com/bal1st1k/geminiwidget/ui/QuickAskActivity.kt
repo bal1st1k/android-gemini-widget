@@ -62,7 +62,9 @@ class QuickAskActivity : Activity() {
         micButton = findViewById(R.id.btn_quick_mic)
         sendButton = findViewById(R.id.btn_quick_send)
 
-        rootView.setOnClickListener { dismissOverlay() }
+        rootView.setOnClickListener {
+            if (!isBusy) dismissOverlay()
+        }
         closeButton.setOnClickListener { dismissOverlay() }
         micButton.setOnClickListener {
             if (isBusy) return@setOnClickListener

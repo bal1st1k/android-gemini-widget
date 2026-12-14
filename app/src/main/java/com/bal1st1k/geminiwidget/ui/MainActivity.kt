@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private var activeTab: ActiveTab = ActiveTab.CHAT
     private var appliedTheme: ThemeConfig? = null
     private var appliedHasKey: Boolean? = null
+    private var keyboardFocusRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -261,10 +262,14 @@ class MainActivity : Activity() {
 
     private fun focusCommandInput() {
         commandInput.requestFocus()
-        commandInput.postDelayed({
+        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
+        val runnable = Runnable {
+            if (isFinishing || isDestroyed) return@Runnable
             val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(commandInput, InputMethodManager.SHOW_IMPLICIT)
-        }, 120)
+        }
+        keyboardFocusRunnable = runnable
+        commandInput.postDelayed(runnable, 120)
     }
 
     private fun submitCommand(
@@ -295,21 +300,17 @@ class MainActivity : Activity() {
 
     private fun onAssistantSuccess(result: AssistantTurnResult) {
         if (isFinishing || isDestroyed) return
-        var needsCalendarPermission = false
-        for (call in result.toolCalls) {
-            val payload = call.payload
-            if (
-                payload?.optBoolean("permission_required", false) == true &&
-                (call.name == CreateCalendarEventTool.NAME || call.name == GetCalendarEventsTool.NAME)
-            ) {
-                needsCalendarPermission = true
-            }
+        val hasPendingCreateCalendar = result.toolCalls.any {
+            it.name == CreateCalendarEventTool.NAME && it.payload?.optBoolean("requires_confirmation", false) == true
         }
-        if (needsCalendarPermission) {
+        val needsCalendarPermission = result.toolCalls.any { call ->
+            call.payload?.optBoolean("permission_required", false) == true &&
+                (call.name == CreateCalendarEventTool.NAME || call.name == GetCalendarEventsTool.NAME)
+        }
+        toolConfirmationController.enqueue(result.toolCalls)
+        if (needsCalendarPermission && !hasPendingCreateCalendar) {
             requestCalendarPermissionsIfNeeded()
         }
-
-        toolConfirmationController.enqueue(result.toolCalls)
         showNextConfirmation()
     }
 
@@ -348,7 +349,6 @@ class MainActivity : Activity() {
                     .setPositiveButton("Создать") { _, _ ->
                         waitingCalendarCreation = payload
                         createConfirmedCalendarEvent(payload)
-                        showNextConfirmation()
                     }
                     .setOnCancelListener { showNextConfirmation() }
                     .show()
@@ -399,13 +399,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun requestCalendarPermissionsIfNeeded() {
+    private fun requestCalendarPermissionsIfNeeded(): Boolean {
         val missing = CALENDAR_PERMISSIONS.filter {
             checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) {
             requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
+            return true
         }
+        return false
     }
 
     override fun onRequestPermissionsResult(
@@ -421,8 +423,11 @@ class MainActivity : Activity() {
             waitingCalendarCreation = null
             if (granted && payload != null) {
                 createConfirmedCalendarEvent(payload)
-            } else if (payload != null) {
-                Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
+            } else {
+                if (payload != null) {
+                    Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
+                }
+                showNextConfirmation()
             }
         }
     }
@@ -434,18 +439,26 @@ class MainActivity : Activity() {
                 if (execution.ok) {
                     waitingCalendarCreation = null
                     Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+                    showNextConfirmation()
                 } else if (execution.payload.optBoolean("permission_required", false)) {
-                    requestCalendarPermissionsIfNeeded()
+                    if (requestCalendarPermissionsIfNeeded()) {
+                        waitingCalendarCreation = calendarPayload
+                    } else {
+                        waitingCalendarCreation = null
+                        showNextConfirmation()
+                    }
                 } else {
                     waitingCalendarCreation = null
                     val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                    showNextConfirmation()
                 }
             }
         }
     }
 
     override fun onDestroy() {
+        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null
         if (::toolConfirmationController.isInitialized) {
