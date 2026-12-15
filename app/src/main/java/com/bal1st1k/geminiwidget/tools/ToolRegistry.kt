@@ -45,15 +45,24 @@ class ToolRegistry(tools: List<AssistantTool>) {
         return array
     }
 
-    fun execute(name: String, arguments: JSONObject): ToolExecutionResult {
+    fun execute(
+        name: String,
+        arguments: JSONObject,
+        allowConfirmed: Boolean = false
+    ): ToolExecutionResult {
         val tool = toolsByName[name]
             ?: return ToolExecutionResult(
                 ok = false,
                 payload = JSONObject().put("error", "Unknown tool: $name"),
                 displaySummary = "unknown tool $name"
             )
+        val sanitizedArgs = if (allowConfirmed || !arguments.has("confirmed")) {
+            arguments
+        } else {
+            JSONObject(arguments.toString()).apply { remove("confirmed") }
+        }
         return try {
-            tool.execute(arguments)
+            tool.execute(sanitizedArgs)
         } catch (e: Exception) {
             val message = e.message ?: e::class.java.simpleName
             ToolExecutionResult(

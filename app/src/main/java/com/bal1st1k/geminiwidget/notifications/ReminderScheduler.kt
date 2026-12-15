@@ -135,7 +135,7 @@ class ReminderScheduler(
         )
     }
 
-    /** Exact when permitted, otherwise a safe inexact fallback. Never throws SecurityException. */
+    /** Exact when permitted, otherwise a safe inexact fallback. Never throws SecurityException or quota IllegalStateException. */
     private fun setAlarm(triggerAtMillis: Long, pi: PendingIntent) {
         val exactAllowed = canScheduleExact(appContext)
         try {
@@ -145,7 +145,13 @@ class ReminderScheduler(
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
             }
         } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            try {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            } catch (_: IllegalStateException) {
+                // AlarmManager per-app quota exceeded; ignore rather than crashing.
+            }
+        } catch (_: IllegalStateException) {
+            // AlarmManager per-app quota exceeded; ignore rather than crashing.
         }
     }
 

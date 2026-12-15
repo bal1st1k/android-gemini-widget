@@ -30,25 +30,27 @@ class SecureKeyStore(context: Context) {
             clearApiKey(provider)
             return
         }
-        val cipher = try {
-            Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        synchronized(keyLock) {
+            val cipher = try {
+                Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+                }
+            } catch (_: GeneralSecurityException) {
+                // KeyStore entry may be invalidated/corrupted (e.g. after device security state change).
+                Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.ENCRYPT_MODE, regenerateSecretKey())
+                }
             }
-        } catch (_: GeneralSecurityException) {
-            // KeyStore entry may be invalidated/corrupted (e.g. after device security state change).
-            Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.ENCRYPT_MODE, regenerateSecretKey())
-            }
+            val iv = cipher.iv
+            val ciphertext = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
+
+            val combined = ByteArray(iv.size + ciphertext.size)
+            System.arraycopy(iv, 0, combined, 0, iv.size)
+            System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
+
+            val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
+            prefs.edit().putString(prefKeyFor(provider), encoded).apply()
         }
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
-
-        val combined = ByteArray(iv.size + ciphertext.size)
-        System.arraycopy(iv, 0, combined, 0, iv.size)
-        System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
-
-        val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
-        prefs.edit().putString(prefKeyFor(provider), encoded).apply()
     }
 
     fun getApiKey(): String? = getApiKey(AiProvider.GEMINI)
@@ -62,10 +64,12 @@ class SecureKeyStore(context: Context) {
             val iv = combined.copyOfRange(0, GCM_IV_LENGTH_BYTES)
             val ciphertext = combined.copyOfRange(GCM_IV_LENGTH_BYTES, combined.size)
 
-            val secretKey = getExistingSecretKey() ?: return null
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
-            String(cipher.doFinal(ciphertext), Charsets.UTF_8).takeIf { it.isNotBlank() }
+            synchronized(keyLock) {
+                val secretKey = getExistingSecretKey() ?: return null
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+                String(cipher.doFinal(ciphertext), Charsets.UTF_8).takeIf { it.isNotBlank() }
+            }
         } catch (_: GeneralSecurityException) {
             null
         } catch (_: IllegalArgumentException) {

@@ -83,8 +83,8 @@ class ScheduleNotificationTool(
 
         val reminder = OneOffReminder(
             id = UUID.randomUUID().toString(),
-            title = title,
-            message = text,
+            title = title.take(MAX_TITLE_LENGTH),
+            message = text.take(MAX_TEXT_LENGTH),
             triggerAtMillis = triggerMillis
         )
         scheduler.scheduleOneOff(reminder)
@@ -108,5 +108,7 @@ class ScheduleNotificationTool(
 
     companion object {
         const val NAME = "schedule_notification"
+        private const val MAX_TITLE_LENGTH = 120
+        private const val MAX_TEXT_LENGTH = 500
     }
 }

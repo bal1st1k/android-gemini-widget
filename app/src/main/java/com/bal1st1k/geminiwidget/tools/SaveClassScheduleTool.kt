@@ -80,6 +80,13 @@ class SaveClassScheduleTool(
                 displaySummary = "empty schedule"
             )
         }
+        if (array.length() > MAX_CLASS_ENTRIES) {
+            return ToolExecutionResult(
+                ok = false,
+                payload = JSONObject().put("error", "Too many class entries (max $MAX_CLASS_ENTRIES)."),
+                displaySummary = "too many class entries"
+            )
+        }
 
         val parsedEntries = mutableListOf<ClassEntry>()
         for (i in 0 until array.length()) {
@@ -166,5 +173,6 @@ class SaveClassScheduleTool(
 
     companion object {
         const val NAME = "save_class_schedule"
+        private const val MAX_CLASS_ENTRIES = 200
     }
 }

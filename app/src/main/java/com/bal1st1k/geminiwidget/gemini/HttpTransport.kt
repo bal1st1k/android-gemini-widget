@@ -1,8 +1,8 @@
 package com.bal1st1k.geminiwidget.gemini
 
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -67,8 +67,14 @@ class UrlConnectionHttpTransport(
         headers: Map<String, String>,
         requestBody: String?
     ): HttpResponse {
-        val connection = (URL(url).openConnection() as HttpURLConnection)
+        val parsedUrl = URL(url)
+        val protocol = parsedUrl.protocol.lowercase()
+        if (protocol != "https" && protocol != "http") {
+            throw IOException("Unsupported URL scheme: $protocol")
+        }
+        val connection = (parsedUrl.openConnection() as HttpURLConnection)
         return try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = connectTimeoutMs
             connection.readTimeout = readTimeoutMs
@@ -99,8 +105,24 @@ class UrlConnectionHttpTransport(
 
     private fun readStream(stream: InputStream?): String {
         if (stream == null) return ""
-        return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
-            reader.readText()
+        return stream.use { input ->
+            val buffer = ByteArray(8192)
+            val output = ByteArrayOutputStream()
+            var totalRead = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                totalRead += read
+                if (totalRead > MAX_RESPONSE_BYTES) {
+                    throw IOException("HTTP response exceeded maximum allowed size ($MAX_RESPONSE_BYTES bytes)")
+                }
+                output.write(buffer, 0, read)
+            }
+            output.toString(Charsets.UTF_8.name())
         }
+    }
+
+    private companion object {
+        private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
     }
 }

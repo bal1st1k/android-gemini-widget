@@ -40,7 +40,7 @@ internal class ToolConfirmationController(
     ) {
         val arguments = JSONObject(payload.toString()).put("confirmed", true)
         executor.execute {
-            onComplete(toolRegistry.execute(CreateCalendarEventTool.NAME, arguments))
+            onComplete(toolRegistry.execute(CreateCalendarEventTool.NAME, arguments, allowConfirmed = true))
         }
     }
 

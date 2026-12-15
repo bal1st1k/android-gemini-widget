@@ -25,7 +25,9 @@ class OpenAiCompatibleClient(
         toolRegistry: ToolRegistry,
         maxToolRounds: Int = 5
     ): AssistantTurnResult {
-        require(endpoint.isNotBlank()) { "Endpoint URL is not set" }
+        val normalizedEndpoint = endpoint.trim()
+        validateEndpointSecurity(normalizedEndpoint, hasApiKey = !apiKey.isNullOrBlank())
+        require(normalizedEndpoint.isNotBlank()) { "Endpoint URL is not set" }
         require(model.isNotBlank()) { "Model ID is not set" }
         require(userText.isNotBlank()) { "Empty command" }
 
@@ -57,7 +59,7 @@ class OpenAiCompatibleClient(
                 }
             }
 
-            val responseJson = postChatCompletion(endpoint.trim(), headers, payload)
+            val responseJson = postChatCompletion(normalizedEndpoint, headers, payload)
             lastId = responseJson.optTrimmedString("id") ?: lastId
 
             val choices = responseJson.optJSONArray("choices")
@@ -225,5 +227,39 @@ class OpenAiCompatibleClient(
         } catch (_: JSONException) {
             "HTTP $statusCode: ${body.take(240)}"
         }
+    }
+
+    private fun validateEndpointSecurity(endpoint: String, hasApiKey: Boolean) {
+        require(endpoint.isNotBlank()) { "Endpoint URL is not set" }
+        val parsed = try {
+            java.net.URI(endpoint)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Invalid endpoint URL", e)
+        }
+        val scheme = parsed.scheme?.lowercase().orEmpty()
+        require(scheme == "https" || scheme == "http") {
+            "Endpoint URL must use https:// (or http:// for local LAN without an API key)"
+        }
+        if (scheme == "http") {
+            val host = parsed.host?.lowercase().orEmpty()
+            require(!hasApiKey) {
+                "API keys cannot be sent over cleartext http:// endpoints; use https://"
+            }
+            require(isPrivateOrLoopbackHost(host)) {
+                "Cleartext http:// endpoints are only permitted for local/LAN hosts"
+            }
+        }
+    }
+
+    private fun isPrivateOrLoopbackHost(host: String): Boolean {
+        if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]") {
+            return true
+        }
+        if (host.startsWith("10.") || host.startsWith("192.168.")) return true
+        if (host.startsWith("172.")) {
+            val secondOctet = host.removePrefix("172.").substringBefore('.').toIntOrNull()
+            if (secondOctet != null && secondOctet in 16..31) return true
+        }
+        return false
     }
 }

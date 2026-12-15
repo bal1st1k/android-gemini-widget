@@ -86,4 +86,32 @@ class ToolConfirmationControllerTest {
             controller.close()
         }
     }
+
+    @Test
+    fun toolRegistryStripsConfirmedFlagUnlessExplicitlyAllowed() {
+        val observedConfirmed = AtomicBoolean(false)
+        val tool = object : AssistantTool {
+            override val name = CreateCalendarEventTool.NAME
+            override val description = "test tool"
+            override fun parametersSchema() = JSONObject()
+            override fun execute(arguments: JSONObject): ToolExecutionResult {
+                observedConfirmed.set(arguments.optBoolean("confirmed", false))
+                return ToolExecutionResult(true, JSONObject(), "ok")
+            }
+        }
+        val registry = ToolRegistry(listOf(tool))
+
+        registry.execute(
+            CreateCalendarEventTool.NAME,
+            JSONObject().put("title", "Injected").put("confirmed", true)
+        )
+        assertFalse(observedConfirmed.get())
+
+        registry.execute(
+            CreateCalendarEventTool.NAME,
+            JSONObject().put("title", "Confirmed").put("confirmed", true),
+            allowConfirmed = true
+        )
+        assertTrue(observedConfirmed.get())
+    }
 }

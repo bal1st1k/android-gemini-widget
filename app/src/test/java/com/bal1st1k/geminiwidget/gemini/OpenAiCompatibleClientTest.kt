@@ -214,4 +214,36 @@ class OpenAiCompatibleClientTest {
         assertEquals("tool", secondTurnMessages.getJSONObject(3).getString("role"))
         assertEquals("call_bad_1", secondTurnMessages.getJSONObject(3).getString("tool_call_id"))
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun sendCommand_rejectsCleartextHttpEndpointWhenApiKeyIsProvided() {
+        val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
+        val registry = ToolRegistry(listOf(SaveNoteTool(repo)))
+        val transport = FakeTransport(mutableListOf())
+
+        OpenAiCompatibleClient(transport).sendCommand(
+            endpoint = "http://192.168.1.100:1234/v1/chat/completions",
+            apiKey = "secret-key",
+            model = "local-model",
+            userText = "hi",
+            systemInstruction = "sys",
+            toolRegistry = registry
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun sendCommand_rejectsCleartextPublicHttpEndpointEvenWithoutApiKey() {
+        val repo = LocalNoteRepository(File(tempFolder.root, "notes.json"))
+        val registry = ToolRegistry(listOf(SaveNoteTool(repo)))
+        val transport = FakeTransport(mutableListOf())
+
+        OpenAiCompatibleClient(transport).sendCommand(
+            endpoint = "http://api.example.com/v1/chat/completions",
+            apiKey = null,
+            model = "model",
+            userText = "hi",
+            systemInstruction = "sys",
+            toolRegistry = registry
+        )
+    }
 }

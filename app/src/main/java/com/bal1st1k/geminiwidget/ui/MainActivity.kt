@@ -73,7 +73,6 @@ class MainActivity : Activity() {
     private var activeTab: ActiveTab = ActiveTab.CHAT
     private var appliedTheme: ThemeConfig? = null
     private var appliedHasKey: Boolean? = null
-    private var keyboardFocusRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -245,31 +244,9 @@ class MainActivity : Activity() {
 
     private fun handleLaunchIntent(intent: Intent?, allowVoiceLaunch: Boolean = true) {
         if (intent == null) return
-        when {
-            intent.getBooleanExtra(EXTRA_OPEN_NOTES, false) -> {
-                switchTab(ActiveTab.NOTES)
-            }
-            intent.getBooleanExtra(EXTRA_MIC_ACTION, false) && allowVoiceLaunch -> {
-                switchTab(ActiveTab.CHAT)
-                VoiceInputHelper.launchSpeechRecognizer(this, getString(R.string.voice_prompt))
-            }
-            intent.getBooleanExtra(EXTRA_FOCUS_INPUT, false) -> {
-                switchTab(ActiveTab.CHAT)
-                focusCommandInput()
-            }
+        if (intent.getBooleanExtra(EXTRA_OPEN_NOTES, false)) {
+            switchTab(ActiveTab.NOTES)
         }
-    }
-
-    private fun focusCommandInput() {
-        commandInput.requestFocus()
-        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
-        val runnable = Runnable {
-            if (isFinishing || isDestroyed) return@Runnable
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(commandInput, InputMethodManager.SHOW_IMPLICIT)
-        }
-        keyboardFocusRunnable = runnable
-        commandInput.postDelayed(runnable, 120)
     }
 
     private fun submitCommand(
@@ -458,7 +435,6 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        keyboardFocusRunnable?.let { commandInput.removeCallbacks(it) }
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null
         if (::toolConfirmationController.isInitialized) {
@@ -468,9 +444,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        const val EXTRA_FOCUS_INPUT = "com.bal1st1k.geminiwidget.EXTRA_FOCUS_INPUT"
         const val EXTRA_OPEN_NOTES = "com.bal1st1k.geminiwidget.EXTRA_OPEN_NOTES"
-        const val EXTRA_MIC_ACTION = "com.bal1st1k.geminiwidget.EXTRA_MIC_ACTION"
         private const val REQUEST_CALENDAR_PERMISSIONS = 1001
         private const val REQUEST_STARTUP_PERMISSIONS = 1002
         private val CALENDAR_PERMISSIONS = arrayOf(
