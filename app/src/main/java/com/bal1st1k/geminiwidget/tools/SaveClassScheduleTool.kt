@@ -124,8 +124,29 @@ class SaveClassScheduleTool(
             } else {
                 null
             }
+            if (endNormalized != null && endNormalized <= startNormalized) {
+                return ToolExecutionResult(
+                    ok = false,
+                    payload = JSONObject().put(
+                        "error",
+                        "Invalid class entry at index $i: end_time must be later than start_time."
+                    ),
+                    displaySummary = "invalid class time range"
+                )
+            }
             val room = item.optTrimmedString("room")
-            val weekType = WeekType.parse(item.optTrimmedString("week_type"))
+            val weekTypeRaw = item.optTrimmedString("week_type")
+            val weekType = WeekType.parse(weekTypeRaw)
+            if (weekTypeRaw != null && weekTypeRaw.uppercase() !in WeekType.values().map { it.name }) {
+                return ToolExecutionResult(
+                    ok = false,
+                    payload = JSONObject().put(
+                        "error",
+                        "Invalid class entry at index $i: week_type must be ALL, ODD, or EVEN."
+                    ),
+                    displaySummary = "invalid week type"
+                )
+            }
 
             parsedEntries.add(
                 ClassEntry(
