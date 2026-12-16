@@ -295,42 +295,25 @@ class MainActivity : Activity() {
         if (isFinishing || isDestroyed) return
         activeConfirmationDialog?.dismiss()
         activeConfirmationDialog = null
-        when (val confirmation = toolConfirmationController.next() ?: return) {
-            is ToolConfirmation.DeleteNote -> {
-                activeConfirmationDialog = AlertDialog.Builder(this)
-                    .setTitle("Удалить заметку?")
-                    .setMessage(confirmation.text)
-                    .setNegativeButton("Отмена") { _, _ -> showNextConfirmation() }
-                    .setPositiveButton("Удалить") { _, _ ->
-                        if (noteRepository.delete(confirmation.id)) {
-                            renderNotesTab()
-                            Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
-                        }
-                        showNextConfirmation()
-                    }
-                    .setOnCancelListener { showNextConfirmation() }
-                    .show()
+        val confirmation = toolConfirmationController.next() ?: return
+        activeConfirmationDialog = ToolConfirmationDialog.create(
+            context = this,
+            confirmation = confirmation,
+            onCancel = ::showNextConfirmation,
+            onDeleteNote = { id ->
+                if (noteRepository.delete(id)) {
+                    renderNotesTab()
+                    Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
+                }
+                showNextConfirmation()
+            },
+            onCreateCalendarEvent = { payload ->
+                waitingCalendarCreation = payload
+                createConfirmedCalendarEvent(payload)
             }
-
-            is ToolConfirmation.CreateCalendarEvent -> {
-                val payload = confirmation.payload
-                val title = payload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
-                val startIso = payload.optTrimmedString("start_iso").orEmpty()
-                val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
-                activeConfirmationDialog = AlertDialog.Builder(this)
-                    .setTitle("Создать событие в календаре?")
-                    .setMessage(message)
-                    .setNegativeButton("Отмена") { _, _ -> showNextConfirmation() }
-                    .setPositiveButton("Создать") { _, _ ->
-                        waitingCalendarCreation = payload
-                        createConfirmedCalendarEvent(payload)
-                    }
-                    .setOnCancelListener { showNextConfirmation() }
-                    .show()
-            }
-        }
+        ).also { it.show() }
     }
 
     private fun renderChatSessionState() {

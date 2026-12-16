@@ -176,39 +176,23 @@ class QuickAskActivity : Activity() {
             return
         }
         activeDialog?.dismiss()
-        activeDialog = when (confirmation) {
-            is ToolConfirmation.DeleteNote -> AlertDialog.Builder(this)
-                .setTitle("Удалить заметку?")
-                .setMessage(confirmation.text)
-                .setNegativeButton("Отмена") { _, _ -> showNextConfirmation() }
-                .setPositiveButton("Удалить") { _, _ ->
-                    if (assistantRunner.noteRepository.delete(confirmation.id)) {
-                        Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
-                    }
-                    showNextConfirmation()
+        activeDialog = ToolConfirmationDialog.create(
+            context = this,
+            confirmation = confirmation,
+            onCancel = ::showNextConfirmation,
+            onDeleteNote = { id ->
+                if (assistantRunner.noteRepository.delete(id)) {
+                    Toast.makeText(this, "Заметка удалена", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Заметка уже удалена или не найдена", Toast.LENGTH_SHORT).show()
                 }
-                .setOnCancelListener { showNextConfirmation() }
-                .show()
-
-            is ToolConfirmation.CreateCalendarEvent -> {
-                val payload = confirmation.payload
-                val title = payload.optTrimmedString("title").orEmpty().ifBlank { "Новое событие" }
-                val startIso = payload.optTrimmedString("start_iso").orEmpty()
-                val message = if (startIso.isNotBlank()) "$title\n$startIso" else title
-                AlertDialog.Builder(this)
-                    .setTitle("Создать событие в календаре?")
-                    .setMessage(message)
-                    .setNegativeButton("Отмена") { _, _ -> showNextConfirmation() }
-                    .setPositiveButton("Создать") { _, _ ->
-                        waitingCalendarCreation = payload
-                        createConfirmedCalendarEvent(payload)
-                    }
-                    .setOnCancelListener { showNextConfirmation() }
-                    .show()
+                showNextConfirmation()
+            },
+            onCreateCalendarEvent = { payload ->
+                waitingCalendarCreation = payload
+                createConfirmedCalendarEvent(payload)
             }
-        }
+        ).also { it.show() }
     }
 
     private fun dismissOverlay() {

@@ -98,7 +98,7 @@ class OpenAiCompatibleClient(
                     continue
                 }
 
-                val (argsJson, argError) = parseArguments(fnObj.opt("arguments"))
+                val (argsJson, argError) = AiResponseParsing.parseToolArguments(fnObj.opt("arguments"))
                 val startNs = System.nanoTime()
                 val execResult = if (argError != null) {
                     ToolExecutionResult(
@@ -162,7 +162,7 @@ class OpenAiCompatibleClient(
         if (response.statusCode !in 200..299) {
             throw GeminiApiException(
                 statusCode = response.statusCode,
-                message = parseErrorMessage(response.statusCode, response.body)
+                message = AiResponseParsing.parseErrorMessage(response.statusCode, response.body)
             )
         }
         return try {
@@ -172,26 +172,6 @@ class OpenAiCompatibleClient(
                 statusCode = response.statusCode,
                 message = "Invalid JSON from AI API: ${e.message}"
             )
-        }
-    }
-
-    private fun parseArguments(raw: Any?): Pair<JSONObject, String?> {
-        return when (raw) {
-            is JSONObject -> raw to null
-            is String -> {
-                val trimmed = raw.trim()
-                if (trimmed.isEmpty()) {
-                    JSONObject() to null
-                } else {
-                    try {
-                        JSONObject(trimmed) to null
-                    } catch (e: JSONException) {
-                        JSONObject() to "Malformed JSON arguments: ${e.message ?: "invalid JSON"}"
-                    }
-                }
-            }
-            null, JSONObject.NULL -> JSONObject() to null
-            else -> JSONObject() to "Malformed tool arguments: expected JSON object."
         }
     }
 
@@ -212,20 +192,6 @@ class OpenAiCompatibleClient(
                 sb.toString().trim()
             }
             else -> ""
-        }
-    }
-
-    private fun parseErrorMessage(statusCode: Int, body: String): String {
-        if (body.isBlank()) return "HTTP $statusCode"
-        return try {
-            val json = JSONObject(body)
-            val errObj = json.optJSONObject("error")
-            val msg = errObj?.optNonNullString("message").orEmpty().ifBlank {
-                json.optNonNullString("message").orEmpty()
-            }
-            if (msg.isNotBlank()) "HTTP $statusCode: $msg" else "HTTP $statusCode: ${body.take(240)}"
-        } catch (_: JSONException) {
-            "HTTP $statusCode: ${body.take(240)}"
         }
     }
 
