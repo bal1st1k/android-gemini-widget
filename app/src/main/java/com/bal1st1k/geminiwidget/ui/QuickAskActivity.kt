@@ -17,7 +17,6 @@ import android.widget.Toast
 import com.bal1st1k.geminiwidget.R
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.config.ThemeConfig
-import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.gemini.AssistantRunner
 
 /**
@@ -28,7 +27,7 @@ class QuickAskActivity : Activity() {
 
     private lateinit var assistantRunner: AssistantRunner
     private lateinit var toolConfirmationController: ToolConfirmationController
-    private var waitingCalendarCreation: org.json.JSONObject? = null
+    private lateinit var calendarEventCreationFlow: CalendarEventCreationFlow
     private var activeDialog: AlertDialog? = null
     private var isBusy: Boolean = false
     private var keyboardFocusRunnable: Runnable? = null
@@ -49,6 +48,19 @@ class QuickAskActivity : Activity() {
 
         assistantRunner = AssistantRunner.getInstance(this)
         toolConfirmationController = ToolConfirmationController()
+        calendarEventCreationFlow = CalendarEventCreationFlow(
+            activity = this,
+            confirmations = toolConfirmationController,
+            toolRegistry = assistantRunner.toolRegistry,
+            onCreated = {
+                Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+                showNextConfirmation()
+            },
+            onError = { message ->
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                showNextConfirmation()
+            }
+        )
 
         rootView = findViewById(R.id.quick_ask_root)
         rootView.applySystemAndImeInsets()
@@ -189,8 +201,7 @@ class QuickAskActivity : Activity() {
                 showNextConfirmation()
             },
             onCreateCalendarEvent = { payload ->
-                waitingCalendarCreation = payload
-                createConfirmedCalendarEvent(payload)
+                calendarEventCreationFlow.create(payload)
             }
         ).also { it.show() }
     }
@@ -424,58 +435,14 @@ class QuickAskActivity : Activity() {
         }
     }
 
-    private fun createConfirmedCalendarEvent(calendarPayload: org.json.JSONObject) {
-        toolConfirmationController.executeCalendarEvent(assistantRunner.toolRegistry, calendarPayload) { execution ->
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (execution.ok) {
-                    waitingCalendarCreation = null
-                    Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
-                    showNextConfirmation()
-                } else if (execution.payload.optBoolean("permission_required", false)) {
-                    val missing = arrayOf(
-                        android.Manifest.permission.READ_CALENDAR,
-                        android.Manifest.permission.WRITE_CALENDAR
-                    ).filter {
-                        checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                    }
-                    if (missing.isNotEmpty()) {
-                        waitingCalendarCreation = calendarPayload
-                        requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
-                    } else {
-                        waitingCalendarCreation = null
-                        showNextConfirmation()
-                    }
-                } else {
-                    waitingCalendarCreation = null
-                    val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
-                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
-                    showNextConfirmation()
-                }
-            }
-        }
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CALENDAR_PERMISSIONS) {
-            val granted = grantResults.isNotEmpty() && grantResults.all {
-                it == android.content.pm.PackageManager.PERMISSION_GRANTED
-            }
-            val payload = waitingCalendarCreation
-            waitingCalendarCreation = null
-            if (granted && payload != null) {
-                createConfirmedCalendarEvent(payload)
-            } else {
-                if (payload != null) {
-                    Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
-                }
-                showNextConfirmation()
-            }
+        if (requestCode == CalendarEventCreationFlow.REQUEST_CALENDAR_PERMISSIONS) {
+            calendarEventCreationFlow.onPermissionResult(grantResults)
         }
     }
 
@@ -491,6 +458,5 @@ class QuickAskActivity : Activity() {
 
     companion object {
         const val EXTRA_START_VOICE = "com.bal1st1k.geminiwidget.EXTRA_START_VOICE"
-        private const val REQUEST_CALENDAR_PERMISSIONS = 1001
     }
 }

@@ -19,7 +19,6 @@ import android.widget.Toast
 import com.bal1st1k.geminiwidget.R
 import com.bal1st1k.geminiwidget.config.AppConfig
 import com.bal1st1k.geminiwidget.config.ThemeConfig
-import com.bal1st1k.geminiwidget.config.optTrimmedString
 import com.bal1st1k.geminiwidget.gemini.AssistantRunner
 import com.bal1st1k.geminiwidget.gemini.AssistantTurnResult
 import com.bal1st1k.geminiwidget.notes.NoteRepository
@@ -40,9 +39,9 @@ class MainActivity : Activity() {
     private lateinit var noteRepository: NoteRepository
     private lateinit var chatSessionController: ChatSessionController
     private lateinit var toolConfirmationController: ToolConfirmationController
+    private lateinit var calendarEventCreationFlow: CalendarEventCreationFlow
     private lateinit var mainChromeApplier: MainChromeApplier
     private lateinit var mainChatRenderer: MainChatRenderer
-    private var waitingCalendarCreation: org.json.JSONObject? = null
     private var activeConfirmationDialog: AlertDialog? = null
 
     private lateinit var rootView: View
@@ -85,6 +84,19 @@ class MainActivity : Activity() {
         appConfig = assistantRunner.appConfig
         noteRepository = assistantRunner.noteRepository
         toolConfirmationController = ToolConfirmationController()
+        calendarEventCreationFlow = CalendarEventCreationFlow(
+            activity = this,
+            confirmations = toolConfirmationController,
+            toolRegistry = assistantRunner.toolRegistry,
+            onCreated = {
+                Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
+                showNextConfirmation()
+            },
+            onError = { message ->
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                showNextConfirmation()
+            }
+        )
 
         headerLayout = findViewById(R.id.layout_header)
         dividerHeader = findViewById(R.id.divider_header)
@@ -310,8 +322,7 @@ class MainActivity : Activity() {
                 showNextConfirmation()
             },
             onCreateCalendarEvent = { payload ->
-                waitingCalendarCreation = payload
-                createConfirmedCalendarEvent(payload)
+                calendarEventCreationFlow.create(payload)
             }
         ).also { it.show() }
     }
@@ -347,7 +358,7 @@ class MainActivity : Activity() {
     }
 
     private fun requestStartupPermissionsIfNeeded() {
-        val needed = CALENDAR_PERMISSIONS.toMutableList()
+        val needed = CalendarEventCreationFlow.calendarPermissions().toMutableList()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -360,11 +371,9 @@ class MainActivity : Activity() {
     }
 
     private fun requestCalendarPermissionsIfNeeded(): Boolean {
-        val missing = CALENDAR_PERMISSIONS.filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-        }
+        val missing = CalendarEventCreationFlow.missingCalendarPermissions(this)
         if (missing.isNotEmpty()) {
-            requestPermissions(missing.toTypedArray(), REQUEST_CALENDAR_PERMISSIONS)
+            requestPermissions(missing.toTypedArray(), CalendarEventCreationFlow.REQUEST_CALENDAR_PERMISSIONS)
             return true
         }
         return false
@@ -376,44 +385,10 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CALENDAR_PERMISSIONS) {
-            val granted = grantResults.isNotEmpty() &&
-                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-            val payload = waitingCalendarCreation
-            waitingCalendarCreation = null
-            if (granted && payload != null) {
-                createConfirmedCalendarEvent(payload)
-            } else {
-                if (payload != null) {
-                    Toast.makeText(this, "Разрешение на календарь не выдано", Toast.LENGTH_LONG).show()
-                }
-                showNextConfirmation()
-            }
-        }
-    }
-
-    private fun createConfirmedCalendarEvent(calendarPayload: org.json.JSONObject) {
-        toolConfirmationController.executeCalendarEvent(assistantRunner.toolRegistry, calendarPayload) { execution ->
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (execution.ok) {
-                    waitingCalendarCreation = null
-                    Toast.makeText(this, "Событие создано в календаре", Toast.LENGTH_SHORT).show()
-                    showNextConfirmation()
-                } else if (execution.payload.optBoolean("permission_required", false)) {
-                    if (requestCalendarPermissionsIfNeeded()) {
-                        waitingCalendarCreation = calendarPayload
-                    } else {
-                        waitingCalendarCreation = null
-                        showNextConfirmation()
-                    }
-                } else {
-                    waitingCalendarCreation = null
-                    val error = execution.payload.optTrimmedString("error") ?: execution.displaySummary
-                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
-                    showNextConfirmation()
-                }
-            }
+        if (requestCode == CalendarEventCreationFlow.REQUEST_CALENDAR_PERMISSIONS &&
+            !calendarEventCreationFlow.onPermissionResult(grantResults)
+        ) {
+            showNextConfirmation()
         }
     }
 
@@ -428,11 +403,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_OPEN_NOTES = "com.bal1st1k.geminiwidget.EXTRA_OPEN_NOTES"
-        private const val REQUEST_CALENDAR_PERMISSIONS = 1001
         private const val REQUEST_STARTUP_PERMISSIONS = 1002
-        private val CALENDAR_PERMISSIONS = arrayOf(
-            Manifest.permission.READ_CALENDAR,
-            Manifest.permission.WRITE_CALENDAR
-        )
     }
 }
