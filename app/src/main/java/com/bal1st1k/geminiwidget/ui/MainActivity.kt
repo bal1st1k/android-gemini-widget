@@ -173,7 +173,7 @@ class MainActivity : Activity() {
 
         outputView.text = getString(R.string.welcome_text)
         applyCurrentTheme(force = true)
-        handleLaunchIntent(intent, allowVoiceLaunch = savedInstanceState == null)
+        handleLaunchIntent(intent)
         requestStartupPermissionsIfNeeded()
     }
 
@@ -232,18 +232,10 @@ class MainActivity : Activity() {
         renderChatEntries()
         renderNotesTab()
     }
-
-
-
-
-    private fun updateTabStyles(theme: ThemeConfig) {
-        mainChromeApplier.updateTabStyles(theme)
-    }
-
     private fun switchTab(tab: ActiveTab) {
         activeTab = tab
         val theme = appConfig.resolveActiveTheme(this)
-        updateTabStyles(theme)
+        mainChromeApplier.updateTabStyles(theme)
         if (tab == ActiveTab.CHAT) {
             scrollOutput.visibility = View.VISIBLE
             scrollNotes.visibility = View.GONE
@@ -254,7 +246,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun handleLaunchIntent(intent: Intent?, allowVoiceLaunch: Boolean = true) {
+    private fun handleLaunchIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.getBooleanExtra(EXTRA_OPEN_NOTES, false)) {
             switchTab(ActiveTab.NOTES)
@@ -343,13 +335,9 @@ class MainActivity : Activity() {
         mainChatRenderer.renderChatEntries(chatSessionController.entries)
     }
 
-
-
-
     private fun renderNotesTab() {
         mainChatRenderer.renderNotesTab()
     }
-
 
     private fun prefillNoteInput(text: String) {
         commandInput.setText(text)
