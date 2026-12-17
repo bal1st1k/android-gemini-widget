@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.bal1st1k.geminiwidget.config.AssistantStyle
 import com.bal1st1k.geminiwidget.config.ThemeConfig
+import java.util.Locale
 
 internal class ChatEmptyStateRenderer(
     private val context: Context,
